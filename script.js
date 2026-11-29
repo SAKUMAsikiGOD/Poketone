@@ -2496,17 +2496,15 @@ const QUIZ_MAX_ATTEMPTS = 10;
 let quizGuessedList = []; // 回答済みポケモンオブジェクトの履歴配列
 
 // ==========================================
-// 不正防止・セキュリティ強化ロジック
+// クイズ状態・通知トースト管理
 // ==========================================
-// 正解ポケモンの完全隠蔽（コンソールや開発者ツールからのカンニング防止）
+// 正解ポケモンの保持（window.quizTargetPokemon はクイズ終了後のみ公開）
 let _secretQuizTarget = null;
 let _revealedQuizTarget = null;
 
-// window.quizTargetPokemon に対するコンソール直接アクセスの防御プロテクト
 Object.defineProperty(window, 'quizTargetPokemon', {
     get() {
         if (quizIsPlaying) {
-            console.warn('%c🛡️ セキュリティ警告: クイズプレイ中の正解データへの直接参照はブロックされています。', 'color: #ef4444; font-weight: 900; font-size: 13px;');
             return undefined;
         }
         return _revealedQuizTarget;
@@ -2517,7 +2515,7 @@ Object.defineProperty(window, 'quizTargetPokemon', {
     configurable: true
 });
 
-// セキュリティ警告トースト通知の表示
+// ゲーム内トースト通知の表示（鳴き声ヒント解放など）
 function showSecurityToast(message) {
     const toast = document.getElementById('quiz-security-toast');
     const text = document.getElementById('quiz-security-toast-text');
@@ -2530,50 +2528,6 @@ function showSecurityToast(message) {
         toast.classList.remove('opacity-100', 'translate-y-0');
         toast.classList.add('opacity-0', '-translate-y-4');
     }, 2800);
-}
-
-// 別タブ・別ウィンドウ・画面離脱（カンニング）の検知・ペナルティ
-let quizBlurCount = 0;
-let isShowingBlurWarning = false;
-
-function handleQuizVisibilityOrBlur() {
-    if (!quizIsPlaying || isShowingBlurWarning) return;
-
-    // 画面が非表示、またはフォーカスが別ウィンドウに移った場合
-    if (document.hidden || !document.hasFocus()) {
-        quizBlurCount++;
-        const countEl = document.getElementById('quiz-blur-warning-count');
-        if (countEl) countEl.textContent = quizBlurCount;
-
-        if (quizBlurCount === 1) {
-            isShowingBlurWarning = true;
-            stopQuizWave();
-            if (window.activeAudioTimeout) clearTimeout(window.activeAudioTimeout);
-            const warningModal = document.getElementById('quiz-blur-warning-modal');
-            if (warningModal) warningModal.classList.remove('hidden');
-        } else if (quizBlurCount >= 2) {
-            // 2回以上の離脱でカンニング防止ルールによる失格
-            isShowingBlurWarning = false;
-            const warningModal = document.getElementById('quiz-blur-warning-modal');
-            if (warningModal) warningModal.classList.add('hidden');
-            finishQuiz(false, null, false, false, true); // isDisqualified = true
-        }
-    }
-}
-
-document.addEventListener('visibilitychange', () => {
-    if (document.hidden) handleQuizVisibilityOrBlur();
-});
-window.addEventListener('blur', () => {
-    handleQuizVisibilityOrBlur();
-});
-
-function resumeFromBlurWarning() {
-    isShowingBlurWarning = false;
-    const warningModal = document.getElementById('quiz-blur-warning-modal');
-    if (warningModal) warningModal.classList.add('hidden');
-    const input = document.getElementById('quiz-guess-input');
-    if (input) input.focus();
 }
 
 // ==========================================
@@ -2716,9 +2670,6 @@ function playQuizTargetCryHint() {
 function backToQuizModeSelect() {
     quizIsPlaying = false;
     _secretQuizTarget = null;
-    isShowingBlurWarning = false;
-    const warningModal = document.getElementById('quiz-blur-warning-modal');
-    if (warningModal) warningModal.classList.add('hidden');
 
     document.getElementById('quiz-mode-select-screen').classList.remove('hidden');
     document.getElementById('quiz-playing-screen').classList.add('hidden');
@@ -3283,10 +3234,6 @@ function startConfiguredQuiz() {
 
     quizRemainingAttempts = QUIZ_MAX_ATTEMPTS;
     quizGuessedList = [];
-    quizBlurCount = 0;
-    isShowingBlurWarning = false;
-    const warningModal = document.getElementById('quiz-blur-warning-modal');
-    if (warningModal) warningModal.classList.add('hidden');
 
     const badgeEl = document.getElementById('quiz-badge-mode');
     if (badgeEl) {
@@ -4167,13 +4114,10 @@ function giveUpQuiz() {
     finishQuiz(false, null, false, true);
 }
 
-function finishQuiz(isWin, answeredPokemon = null, isSameStatsVariant = false, isGaveUp = false, isDisqualified = false) {
-    quizIsPlaying = false; // クイズ終了 (セキュリティ監視解除 & 正解プロパティ参照可能化)
+function finishQuiz(isWin, answeredPokemon = null, isSameStatsVariant = false, isGaveUp = false) {
+    quizIsPlaying = false; // クイズ終了
     _revealedQuizTarget = _secretQuizTarget;
-    isShowingBlurWarning = false;
     resetStatMelodyState();
-    const warningModal = document.getElementById('quiz-blur-warning-modal');
-    if (warningModal) warningModal.classList.add('hidden');
 
     document.getElementById('quiz-playing-screen').classList.add('hidden');
     const resultScreen = document.getElementById('quiz-result-screen');
@@ -4204,12 +4148,6 @@ function finishQuiz(isWin, answeredPokemon = null, isSameStatsVariant = false, i
         } else {
             desc.textContent = `${attemptsUsed}回目の回答で見事正解しました！`;
         }
-    } else if (isDisqualified) {
-        iconWrap.className = 'w-24 h-24 rounded-3xl mx-auto flex items-center justify-center text-4xl shadow-md bg-amber-50 text-amber-600 border border-amber-200 animate-pulse';
-        iconWrap.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-500"></i>';
-        title.className = 'text-2xl sm:text-3xl font-black text-rose-600';
-        title.textContent = '失格 (カンニング防止)';
-        desc.textContent = 'クイズプレイ中に画面や別タブから複数回離脱したため、不正防止ルールにより失格となりました。正解はこちらのポケモンでした：';
     } else if (isGaveUp) {
         iconWrap.className = 'w-24 h-24 rounded-3xl mx-auto flex items-center justify-center text-4xl shadow-md bg-slate-100 text-slate-600 border border-slate-300';
         iconWrap.innerHTML = '<i class="fa-solid fa-flag text-slate-500"></i>';

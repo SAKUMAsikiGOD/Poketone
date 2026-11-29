@@ -25,9 +25,9 @@
         integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
         crossorigin="anonymous" referrerpolicy="no-referrer">
     <!-- カスタムCSS -->
-    <link rel="stylesheet" href="style.css?v=20261126a">
+    <link rel="stylesheet" href="style.css?v=20261130a">
     <!-- アプリケーションロジックJS -->
-    <script src="script.js?v=20261126a" defer></script>
+    <script src="script.js?v=20261130a" defer></script>
 </head>
 
 <body class="min-h-screen text-slate-800 flex flex-col">
@@ -540,33 +540,11 @@
             </div>
         </div>
 
-        <!-- 画面離脱・カンニング防止警告オーバーレイ -->
-        <div id="quiz-blur-warning-modal"
-            class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 hidden transition-opacity duration-300">
-            <div
-                class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-2 border-rose-500 flex flex-col items-center text-center gap-4">
-                <div class="w-16 h-16 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-3xl">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                </div>
-                <div>
-                    <h3 class="text-xl font-black text-slate-900">⚠️ 画面離脱を検知しました！</h3>
-                    <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
-                        クイズプレイ中に別タブや外部アプリを開く行為（カンニング防止）は禁止されています。<br>
-                        <span class="font-bold text-rose-600 mt-1 block">※もう一度画面から離脱した場合、失格（ゲームオーバー）となります！</span>
-                    </p>
-                </div>
-                <button type="button" onclick="resumeFromBlurWarning()"
-                    class="w-full py-3.5 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl text-sm font-black transition-all shadow-md cursor-pointer hover:scale-102 active:scale-98">
-                    ルールを理解してクイズに戻る
-                </button>
-            </div>
-        </div>
-
-        <!-- セキュリティショートカット・右クリックブロック警告トースト -->
+        <!-- ゲーム内お知らせトースト (ヒント解放通知等) -->
         <div id="quiz-security-toast"
             class="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white px-5 py-3 rounded-2xl text-xs sm:text-sm font-black shadow-2xl border border-slate-700/80 flex items-center gap-2.5 pointer-events-none transition-all duration-300 opacity-0 -translate-y-4">
-            <i class="fa-solid fa-ban text-rose-500 text-base"></i>
-            <span id="quiz-security-toast-text">クイズ中は開発者ツール・右クリックは無効化されています</span>
+            <i class="fa-solid fa-circle-info text-amber-400 text-base"></i>
+            <span id="quiz-security-toast-text">お知らせ</span>
         </div>
 
     </main>
