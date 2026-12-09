@@ -25,9 +25,10 @@
         integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
         crossorigin="anonymous" referrerpolicy="no-referrer">
     <!-- カスタムCSS -->
-    <link rel="stylesheet" href="style.css?v=20261209a">
-    <!-- アプリケーションロジックJS -->
-    <script src="script.js?v=20261209a" defer></script>
+    <link rel="stylesheet" href="style.css?v=20261209b">
+    <!-- Pokémon Champions 日本語化辞書 & アプリケーションロジックJS -->
+    <script src="champions-i18n.js?v=20261209b" defer></script>
+    <script src="script.js?v=20261209b" defer></script>
 </head>
 
 <body class="min-h-screen text-slate-800 flex flex-col">
@@ -296,10 +297,7 @@
                         <i class="fa-solid fa-trophy text-sm"></i>
                     </div>
                     <div>
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-xs font-black text-slate-800">Pokémon Champions 使用率ランキング</span>
-                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">API連携</span>
-                        </div>
+                        <span class="text-xs font-black text-slate-800">Pokémon Champions 使用率ランキング</span>
                         <p class="text-[11px] text-slate-500">シングル・ダブルスの最新使用率と採用技・持ち物・配分を確認できます</p>
                     </div>
                 </div>
@@ -802,7 +800,7 @@
 
     </main>
 
-    <!-- Pokémon Champions 使用率ランキングビュー（API連携・デフォルト非表示） -->
+    <!-- Pokémon Champions 使用率ランキングビュー（デフォルト非表示） -->
     <section id="champions-sub-view"
         class="flex-grow max-w-7xl w-full mx-auto px-4 py-8 flex flex-col gap-6 hidden">
         <!-- ヘッダー・ルール切替カード -->
@@ -814,10 +812,6 @@
                         <span
                             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-indigo-100 text-indigo-700 border border-indigo-200">
                             <i class="fa-solid fa-trophy text-amber-500"></i> Pokémon Champions
-                        </span>
-                        <span
-                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <i class="fa-solid fa-cloud-arrow-down"></i> APIリアルタイム取得
                         </span>
                     </div>
                     <h2 class="text-xl sm:text-2xl font-black text-slate-800 mt-2">ポケモン使用率ランキング</h2>
@@ -858,7 +852,7 @@
                     <select id="champions-season-select" onchange="onChampionsSeasonChange(this.value)"
                         aria-label="シーズン選択"
                         class="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 cursor-pointer">
-                        <option value="Current">最新シーズン (Current)</option>
+                        <option value="Current">最新シーズン</option>
                     </select>
 
                     <button id="champions-refresh-btn" type="button" onclick="refreshChampionsUsage()"
@@ -897,7 +891,7 @@
             class="hidden bg-white border border-indigo-100 rounded-2xl p-6 text-center shadow-xs">
             <div class="inline-flex items-center gap-3 text-indigo-600 font-bold text-sm">
                 <i class="fa-solid fa-circle-notch fa-spin text-lg"></i>
-                <span id="champions-loading-text">Pokémon Champions 使用率データをAPIから取得中...</span>
+                <span id="champions-loading-text">Pokémon Champions 使用率データを読み込み中...</span>
             </div>
         </div>
 

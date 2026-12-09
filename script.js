@@ -4977,7 +4977,7 @@ function getChampionsFormatLabel(format) {
 }
 
 function getChampionsSeasonLabel(season) {
-    if (!season || season === 'Current') return '最新シーズン (Current)';
+    if (!season || season === 'Current') return '最新シーズン';
     return `シーズン ${season}`;
 }
 
@@ -5181,7 +5181,7 @@ async function fetchChampionsRankings(format = currentChampionsFormat, season = 
             return cached.data;
         }
     } else {
-        setChampionsLoadingState(true, `Pokémon Champions ${getChampionsFormatLabel(currentChampionsFormat)}使用率データをAPIから取得中...`);
+        setChampionsLoadingState(true, `Pokémon Champions ${getChampionsFormatLabel(currentChampionsFormat)}使用率データを読み込み中...`);
     }
 
     const seasonQuery = currentChampionsSeason && currentChampionsSeason !== 'Current'
@@ -5265,14 +5265,12 @@ function renderChampionsGrid() {
     if (statusText) {
         if (rankingsData) {
             const updatedStr = formatChampionsTimestamp(rankingsData.generatedAt || cached.fetchedAt);
-            const verStr = rankingsData.dataVersion ? `Ver.${rankingsData.dataVersion}` : '';
             statusText.innerHTML = `
                 <span class="inline-flex items-center gap-1.5 font-black text-indigo-700">
                     <i class="fa-solid fa-circle-check text-emerald-500"></i>
                     ${escapeChampionsHtml(formatLabel)} / ${escapeChampionsHtml(seasonLabel)}
                 </span>
-                ${verStr ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[11px]">${escapeChampionsHtml(verStr)}</span>` : ''}
-                ${updatedStr ? `<span class="text-slate-400">APIデータ更新: ${escapeChampionsHtml(updatedStr)}</span>` : ''}
+                ${updatedStr ? `<span class="text-slate-400">最終更新: ${escapeChampionsHtml(updatedStr)}</span>` : ''}
             `;
         } else {
             statusText.textContent = `${formatLabel} / ${seasonLabel} を読み込み中...`;
@@ -5469,10 +5467,121 @@ async function fetchChampionsBattleData(format, showdownId, season = currentCham
     }
 }
 
+const CHAMPIONS_DYNAMIC_I18N_KEY = 'poketone_champions_i18n_v1';
+let _championsDynamicI18n = null;
+const _championsI18nFailedSet = new Set();
+
+function getChampionsDynamicI18nStore() {
+    if (_championsDynamicI18n) return _championsDynamicI18n;
+    const loaded = loadJsonStorage(CHAMPIONS_DYNAMIC_I18N_KEY, null);
+    _championsDynamicI18n = (loaded && typeof loaded === 'object')
+        ? {
+            move: loaded.move || {},
+            held_item: loaded.held_item || {},
+            ability: loaded.ability || {}
+        }
+        : { move: {}, held_item: {}, ability: {} };
+    return _championsDynamicI18n;
+}
+
+function saveChampionsDynamicI18nStore() {
+    if (_championsDynamicI18n) {
+        saveJsonStorage(CHAMPIONS_DYNAMIC_I18N_KEY, _championsDynamicI18n);
+    }
+}
+
+function toChampionsPokeApiSlug(name) {
+    return String(name || '')
+        .trim()
+        .toLowerCase()
+        .replace(/['’]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * 技・持ち物・特性の英語名を公式日本語名に変換する
+ */
+function translateChampionsTerm(category, rawName) {
+    const key = String(rawName || '').trim();
+    if (!key) return '';
+    const staticDict = (typeof window !== 'undefined' && window.CHAMPIONS_I18N_DATA)
+        ? window.CHAMPIONS_I18N_DATA[category]
+        : null;
+    if (staticDict && staticDict[key]) return staticDict[key];
+
+    const dynStore = getChampionsDynamicI18nStore();
+    if (dynStore[category] && dynStore[category][key]) return dynStore[category][key];
+    return key;
+}
+
+/**
+ * 辞書未登録の新規技・持ち物・特性をPokéAPIからオンデマンド補完する
+ */
+async function resolveMissingChampionsTermsInBackground(rows, token, grouped) {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+
+    const endpointMap = { move: 'move', held_item: 'item', ability: 'ability' };
+    const slugOverrideMap = { held_item: { Leek: 'stick' } };
+    const missing = [];
+    const seen = new Set();
+
+    for (const row of rows) {
+        const cat = row.category;
+        const endpoint = endpointMap[cat];
+        const rawName = String(row.name || '').trim();
+        if (!endpoint || !rawName) continue;
+
+        const cacheId = `${cat}:${rawName}`;
+        if (seen.has(cacheId) || _championsI18nFailedSet.has(cacheId)) continue;
+        seen.add(cacheId);
+
+        if (translateChampionsTerm(cat, rawName) === rawName) {
+            const slug = slugOverrideMap[cat]?.[rawName] || toChampionsPokeApiSlug(rawName);
+            if (slug) missing.push({ cat, endpoint, rawName, slug, cacheId });
+        }
+    }
+
+    if (missing.length === 0) return;
+
+    const dynStore = getChampionsDynamicI18nStore();
+    let updatedCount = 0;
+    const targets = missing.slice(0, 12);
+
+    await Promise.all(targets.map(async item => {
+        try {
+            const data = await fetchJsonWithTimeout(`https://pokeapi.co/api/v2/${item.endpoint}/${item.slug}`, 6000);
+            const ja = data?.names?.find(n => n.language?.name === 'ja')?.name
+                || data?.names?.find(n => n.language?.name === 'ja-Hrkt')?.name;
+            if (ja) {
+                dynStore[item.cat][item.rawName] = ja;
+                updatedCount++;
+            } else {
+                _championsI18nFailedSet.add(item.cacheId);
+            }
+        } catch (e) {
+            _championsI18nFailedSet.add(item.cacheId);
+        }
+    }));
+
+    if (updatedCount > 0) {
+        saveChampionsDynamicI18nStore();
+        if (token === _activeChampionsModalToken) {
+            const bodyEl = document.getElementById('champions-battle-detail-body');
+            if (bodyEl) {
+                const sectionsHtml = CHAMPIONS_CATEGORY_CONFIG
+                    .map(cfg => renderChampionsBattleCategorySection(cfg, grouped[cfg.key] || []))
+                    .join('');
+                bodyEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${sectionsHtml}</div>`;
+            }
+        }
+    }
+}
+
 function formatChampionsAlignmentLabel(row) {
     const rawNature = String(row.name || '').trim();
     const natureJp = CHAMPIONS_NATURE_JP[rawNature.toLowerCase()];
-    const title = natureJp ? `${natureJp} (${rawNature})` : rawNature;
+    const title = natureJp || rawNature;
     const up = row.stat_up ? (CHAMPIONS_STAT_JP[String(row.stat_up).toLowerCase()] || row.stat_up) : '';
     const down = row.stat_down ? (CHAMPIONS_STAT_JP[String(row.stat_down).toLowerCase()] || row.stat_down) : '';
     const mod = (up && down) ? `${up}↑ ${down}↓` : (up || down ? `${up || down}` : '補正なし');
@@ -5527,7 +5636,8 @@ function renderChampionsBattleCategorySection(cfg, rows) {
         `;
     }
 
-    const rowsHtml = items.map(row => {
+    const rowsHtml = items.map((row, idx) => {
+        const hasPct = typeof row.percentage_value === 'number' || Boolean(row.percentage);
         const pct = typeof row.percentage_value === 'number'
             ? row.percentage_value
             : parseFloat(String(row.percentage || '0').replace('%', '')) || 0;
@@ -5535,7 +5645,8 @@ function renderChampionsBattleCategorySection(cfg, rows) {
 
         if (cfg.key === 'teammate') {
             const tmResolved = resolveChampionsPokemon({ name: row.name, showdownId: row.name });
-            const safeTmId = escapeChampionsHtml(normalizeChampionsKey(row.name));
+            const tmRankLabel = hasPct ? pctLabel : `#${row.rank || (idx + 1)}位`;
+            const barWidth = hasPct ? Math.min(100, pct) : Math.max(15, 100 - ((row.rank || (idx + 1)) - 1) * 9);
             return `
                 <button type="button" onclick="openChampionsPokemonByName('${escapeChampionsHtml(row.name)}')"
                     class="w-full text-left flex items-center gap-2.5 p-2 rounded-xl bg-white hover:bg-sky-50/70 border border-slate-200/80 transition-all cursor-pointer">
@@ -5546,10 +5657,10 @@ function renderChampionsBattleCategorySection(cfg, rows) {
                     <div class="min-w-0 flex-grow">
                         <div class="flex justify-between items-center gap-2 text-xs">
                             <span class="font-bold text-slate-800 truncate">${escapeChampionsHtml(tmResolved.displayName)}</span>
-                            <span class="font-black text-sky-700 whitespace-nowrap">${escapeChampionsHtml(pctLabel)}</span>
+                            <span class="font-black text-sky-700 whitespace-nowrap">${escapeChampionsHtml(tmRankLabel)}</span>
                         </div>
                         <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
-                            <div class="h-full ${barCls} rounded-full" style="width: ${Math.min(100, pct)}%"></div>
+                            <div class="h-full ${barCls} rounded-full" style="width: ${barWidth}%"></div>
                         </div>
                     </div>
                 </button>
@@ -5557,7 +5668,9 @@ function renderChampionsBattleCategorySection(cfg, rows) {
         }
 
         let displayLabel = row.name || '';
-        if (cfg.key === 'stat_alignment') {
+        if (cfg.key === 'move' || cfg.key === 'held_item' || cfg.key === 'ability') {
+            displayLabel = translateChampionsTerm(cfg.key, displayLabel);
+        } else if (cfg.key === 'stat_alignment') {
             displayLabel = formatChampionsAlignmentLabel(row);
         } else if (cfg.key === 'stat_points') {
             displayLabel = formatChampionsStatPointsLabel(row);
@@ -5736,8 +5849,12 @@ async function openChampionsPokemonDetail(showdownId, fallbackEntry = null, form
         const dateEl = document.getElementById('champions-modal-meta-date');
         if (!bodyEl) return;
 
-        if (dateEl && battleData?.date) {
-            dateEl.textContent = `集計日: ${battleData.date} (${battleData.source || 'Ranked'})`;
+        if (dateEl) {
+            if (battleData?.date) {
+                dateEl.textContent = `集計日: ${battleData.date}`;
+            } else if (rankingsCache?.data?.generatedAt) {
+                dateEl.textContent = `最終更新: ${formatChampionsTimestamp(rankingsCache.data.generatedAt)}`;
+            }
         }
 
         const grouped = {};
@@ -5752,6 +5869,7 @@ async function openChampionsPokemonDetail(showdownId, fallbackEntry = null, form
             .join('');
 
         bodyEl.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${sectionsHtml}</div>`;
+        resolveMissingChampionsTermsInBackground(battleData?.rows || [], token, grouped);
     } catch (err) {
         if (token !== _activeChampionsModalToken) return;
         const bodyEl = document.getElementById('champions-battle-detail-body');
