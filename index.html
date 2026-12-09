@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="favicon-180.png">
     <!-- コンテンツセキュリティポリシー (CSP: 外部スクリプトインジェクション・不正通信の防止) -->
     <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://pokeapi.co https://raw.githubusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+        content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://pokeapi.co https://raw.githubusercontent.com https://championsbattledata.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 
     <!-- Tailwind CSS (ユーティリティファーストCSSフレームワーク / バージョン固定) -->
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -25,9 +25,9 @@
         integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
         crossorigin="anonymous" referrerpolicy="no-referrer">
     <!-- カスタムCSS -->
-    <link rel="stylesheet" href="style.css?v=20261130a">
+    <link rel="stylesheet" href="style.css?v=20261209a">
     <!-- アプリケーションロジックJS -->
-    <script src="script.js?v=20261130a" defer></script>
+    <script src="script.js?v=20261209a" defer></script>
 </head>
 
 <body class="min-h-screen text-slate-800 flex flex-col">
@@ -51,14 +51,20 @@
             <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-wrap">
                 <div class="flex items-center p-1 bg-slate-800/90 rounded-2xl border border-slate-700/80 shadow-inner">
                     <button id="nav-btn-quiz" type="button" onclick="switchAppMode('quiz')"
-                        class="px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md cursor-pointer">
+                        class="px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 sm:gap-2 bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md cursor-pointer">
                         <i class="fa-solid fa-gamepad"></i>
                         <span>クイズ</span>
                     </button>
                     <button id="nav-btn-pokedex" type="button" onclick="switchAppMode('pokedex')"
-                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition-all flex items-center gap-2 cursor-pointer">
+                        class="px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer">
                         <i class="fa-solid fa-book-open"></i>
                         <span>ポケモン図鑑</span>
+                    </button>
+                    <button id="nav-btn-champions" type="button" onclick="switchAppMode('champions')"
+                        class="px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 hover:text-white transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer">
+                        <i class="fa-solid fa-trophy text-amber-400"></i>
+                        <span class="sm:hidden">使用率</span>
+                        <span class="hidden sm:inline">Champions使用率</span>
                     </button>
                 </div>
 
@@ -279,6 +285,36 @@
                     <span>図鑑モードを見る</span>
                     <i class="fa-solid fa-chevron-right text-[10px]"></i>
                 </button>
+            </div>
+
+            <!-- Pokémon Champions 使用率確認ショートカットカード -->
+            <div
+                class="bg-gradient-to-r from-indigo-50/90 via-white/90 to-amber-50/80 backdrop-blur-sm p-4 rounded-2xl border border-indigo-200/80 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3 text-left">
+                    <div
+                        class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-trophy text-sm"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-black text-slate-800">Pokémon Champions 使用率ランキング</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">API連携</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">シングル・ダブルスの最新使用率と採用技・持ち物・配分を確認できます</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+                    <button id="quick-champions-singles-btn" type="button" onclick="openChampionsUsage('Singles')"
+                        class="flex-1 sm:flex-initial px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <i class="fa-solid fa-user text-[11px]"></i>
+                        <span>シングル使用率</span>
+                    </button>
+                    <button id="quick-champions-doubles-btn" type="button" onclick="openChampionsUsage('Doubles')"
+                        class="flex-1 sm:flex-initial px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <i class="fa-solid fa-users text-[11px]"></i>
+                        <span>ダブルス使用率</span>
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -766,6 +802,134 @@
 
     </main>
 
+    <!-- Pokémon Champions 使用率ランキングビュー（API連携・デフォルト非表示） -->
+    <section id="champions-sub-view"
+        class="flex-grow max-w-7xl w-full mx-auto px-4 py-8 flex flex-col gap-6 hidden">
+        <!-- ヘッダー・ルール切替カード -->
+        <div
+            class="bg-white/95 backdrop-blur-sm rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col gap-5">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <span
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-indigo-100 text-indigo-700 border border-indigo-200">
+                            <i class="fa-solid fa-trophy text-amber-500"></i> Pokémon Champions
+                        </span>
+                        <span
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <i class="fa-solid fa-cloud-arrow-down"></i> APIリアルタイム取得
+                        </span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-black text-slate-800 mt-2">ポケモン使用率ランキング</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        シングル・ダブルスの採用順位と、よく使われる技・持ち物・特性・性格・ステータス配分・相性の良い味方を確認できます。
+                    </p>
+                </div>
+
+                <!-- シングル / ダブルス 大型切替ボタン -->
+                <div
+                    class="flex items-center p-1.5 bg-slate-100 rounded-2xl border border-slate-200 w-full lg:w-auto">
+                    <button id="champions-btn-singles" type="button" onclick="openChampionsUsage('Singles')"
+                        class="flex-1 lg:flex-initial px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 cursor-pointer">
+                        <i class="fa-solid fa-user"></i>
+                        <span>シングル使用率</span>
+                    </button>
+                    <button id="champions-btn-doubles" type="button" onclick="openChampionsUsage('Doubles')"
+                        class="flex-1 lg:flex-initial px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md cursor-pointer">
+                        <i class="fa-solid fa-users"></i>
+                        <span>ダブルス使用率</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 検索・シーズン・更新バー -->
+            <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+                <div class="relative flex-grow">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                    </div>
+                    <input id="champions-search-input" type="text"
+                        placeholder="ポケモン名（日本語・英語）や順位で絞り込み..."
+                        oninput="renderChampionsGrid()"
+                        class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all">
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <select id="champions-season-select" onchange="onChampionsSeasonChange(this.value)"
+                        aria-label="シーズン選択"
+                        class="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 cursor-pointer">
+                        <option value="Current">最新シーズン (Current)</option>
+                    </select>
+
+                    <button id="champions-refresh-btn" type="button" onclick="refreshChampionsUsage()"
+                        class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs">
+                        <i id="champions-refresh-icon" class="fa-solid fa-rotate"></i>
+                        <span>最新取得</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ステータス・出典表示 -->
+            <div
+                class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pt-3 border-t border-slate-100 text-xs">
+                <div class="flex items-center gap-2 text-slate-600 font-medium flex-wrap">
+                    <span id="champions-status-text">データを待機中...</span>
+                </div>
+                <div class="flex items-center gap-3 text-slate-500 font-bold">
+                    <span id="champions-count-text">0件表示</span>
+                </div>
+            </div>
+
+            <!-- 必須クレジット表記 & 見方 -->
+            <div
+                class="bg-indigo-50/70 border border-indigo-200/70 rounded-2xl px-4 py-2.5 text-[11px] sm:text-xs text-indigo-900 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1.5">
+                <span>※ 各カードをクリックすると採用技・持ち物・特性・性格・ステータス配分・味方・種族値メロディを確認できます。</span>
+                <span class="font-medium text-indigo-700 whitespace-nowrap">
+                    Battle data provided by
+                    <a href="https://championsbattledata.com/" target="_blank" rel="noopener noreferrer"
+                        class="underline font-bold hover:text-indigo-950">Pokémon Champions Battle Data</a>
+                </span>
+            </div>
+        </div>
+
+        <!-- ローディング表示 -->
+        <div id="champions-loading-banner"
+            class="hidden bg-white border border-indigo-100 rounded-2xl p-6 text-center shadow-xs">
+            <div class="inline-flex items-center gap-3 text-indigo-600 font-bold text-sm">
+                <i class="fa-solid fa-circle-notch fa-spin text-lg"></i>
+                <span id="champions-loading-text">Pokémon Champions 使用率データをAPIから取得中...</span>
+            </div>
+        </div>
+
+        <!-- エラー表示 -->
+        <div id="champions-error-banner"
+            class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-4 text-rose-700 text-xs sm:text-sm font-medium flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-triangle-exclamation text-rose-500 text-base"></i>
+                <span id="champions-error-text">使用率データの取得に失敗しました。</span>
+            </div>
+            <button type="button" onclick="refreshChampionsUsage()"
+                class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap">
+                再試行
+            </button>
+        </div>
+
+        <!-- 使用率グリッド -->
+        <div id="champions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            <!-- JavaScriptによりランキングカードが動的挿入されます -->
+        </div>
+
+        <!-- 検索結果ゼロ時 -->
+        <div id="champions-empty-state" class="hidden py-16 text-center">
+            <div
+                class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-100 text-slate-400 mb-3 text-2xl">
+                <i class="fa-solid fa-magnifying-glass"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-700">該当するポケモンが見つかりません</h3>
+            <p class="text-xs text-slate-500 mt-1">検索ワードを変更するか、最新データを取得してください。</p>
+        </div>
+    </section>
+
     <!-- 詳細情報モーダル -->
     <div id="detail-modal"
         class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
@@ -793,7 +957,9 @@
         <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-4">
             <div class="flex items-center gap-2">
                 <img src="logo.png" alt="Pokétone" class="w-5 h-5 object-contain">
-                <p>© 2026 Pokétone. Data provided by PokéAPI (pokeapi.co).</p>
+                <p>© 2026 Pokétone. Data provided by PokéAPI (pokeapi.co) &amp; Battle data provided by <a
+                        href="https://championsbattledata.com/" target="_blank" rel="noopener noreferrer"
+                        class="underline hover:text-slate-700">Pokémon Champions Battle Data</a>.</p>
             </div>
             <div class="flex items-center gap-4">
                 <span class="flex items-center gap-1"><i class="fa-solid fa-circle-check text-emerald-500"
