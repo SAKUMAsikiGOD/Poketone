@@ -783,6 +783,9 @@ function refreshSyncUi(shouldRenderPokedex = false) {
         renderChampionsGrid();
     }
     if (typeof renderQuizGenCards === 'function') renderQuizGenCards();
+    if (typeof quizSelectedDifficulty !== 'undefined' && quizSelectedDifficulty === 'champions' && typeof renderChampionsRegCards === 'function') {
+        renderChampionsRegCards();
+    }
     if (typeof updateQuizRangeSummary === 'function') updateQuizRangeSummary();
 }
 
@@ -2683,51 +2686,77 @@ function backToQuizModeSelect() {
 }
 
 // ================= 世代・地方別設定 & 絞り込みロジック =================
-let quizSelectedDifficulty = 'normal'; // 'normal' | 'hard'
+let quizSelectedDifficulty = 'normal'; // 'normal' | 'hard' | 'champions'
 let quizSelectedGens = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]); // 初期化時に動的世代も自動反映
+let quizSelectedChampionsReg = 'reg-md'; // デフォルト: レギュレーション M-D
 
 // 互換用
 let genQuizDifficulty = 'normal';
 
+const CHAMPIONS_BASE_REGULATIONS = [
+    { id: 'reg-ma', name: 'レギュレーション M-A', season: 'M1', period: 'シーズン M1〜M2', desc: '初期環境（基本内定ポケモン）', color: 'emerald' },
+    { id: 'reg-mb', name: 'レギュレーション M-B', season: 'M3', period: 'シーズン M3〜M5', desc: 'ホウエン御三家・メタグロス・サーフゴー等追加', color: 'sky' },
+    { id: 'reg-mc', name: 'レギュレーション M-C', season: 'M6', period: 'シーズン M6〜M8', desc: 'ガラル御三家・セグレイブ・ボーマンダ等追加', color: 'amber' },
+    { id: 'reg-md', name: 'レギュレーション M-D', season: 'M9', period: 'シーズン M9〜最新', desc: '準伝説・ヘイラッシャ・シャリタツ等追加', color: 'indigo' }
+];
+
+const QUIZ_DIFF_STYLE_MAP = {
+    normal: {
+        activeCard: 'p-5 rounded-2xl bg-emerald-50/40 border-2 border-emerald-500 ring-2 ring-emerald-500/20 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md',
+        inactiveCard: 'p-5 rounded-2xl bg-white border-2 border-slate-200 hover:border-emerald-400 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md',
+        labelText: '選択中：ノーマルモード (主要・最終進化形)',
+        labelCls: 'text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full'
+    },
+    hard: {
+        activeCard: 'p-5 rounded-2xl bg-rose-50/40 border-2 border-rose-500 ring-2 ring-rose-500/20 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md',
+        inactiveCard: 'p-5 rounded-2xl bg-white border-2 border-slate-200 hover:border-rose-400 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md',
+        labelText: '選択中：ハードモード (全ポケモン)',
+        labelCls: 'text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full'
+    },
+    champions: {
+        activeCard: 'p-5 rounded-2xl bg-indigo-50/50 border-2 border-indigo-500 ring-2 ring-indigo-500/20 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md',
+        inactiveCard: 'p-5 rounded-2xl bg-white border-2 border-slate-200 hover:border-indigo-400 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md',
+        labelText: '選択中：ポケモンチャンピオンモード (内定限定)',
+        labelCls: 'text-[11px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full'
+    }
+};
+
 // 難易度選択 (ステップ 1)
 function selectQuizDifficulty(diff) {
-    quizSelectedDifficulty = diff;
-    genQuizDifficulty = diff;
-    const cardNormal = document.getElementById('quiz-diff-card-normal');
-    const cardHard = document.getElementById('quiz-diff-card-hard');
-    const checkNormal = document.getElementById('quiz-diff-check-normal');
-    const checkHard = document.getElementById('quiz-diff-check-hard');
-    const label = document.getElementById('quiz-diff-active-label');
+    const normalizedDiff = QUIZ_DIFF_STYLE_MAP[diff] ? diff : 'normal';
+    quizSelectedDifficulty = normalizedDiff;
+    genQuizDifficulty = normalizedDiff;
 
-    if (diff === 'normal') {
-        if (cardNormal) {
-            cardNormal.className = 'p-5 rounded-2xl bg-emerald-50/40 border-2 border-emerald-500 ring-2 ring-emerald-500/20 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md';
+    for (const key of Object.keys(QUIZ_DIFF_STYLE_MAP)) {
+        const card = document.getElementById(`quiz-diff-card-${key}`);
+        const check = document.getElementById(`quiz-diff-check-${key}`);
+        const isSelected = key === normalizedDiff;
+        if (card) {
+            card.className = isSelected ? QUIZ_DIFF_STYLE_MAP[key].activeCard : QUIZ_DIFF_STYLE_MAP[key].inactiveCard;
         }
-        if (cardHard) {
-            cardHard.className = 'p-5 rounded-2xl bg-white border-2 border-slate-200 hover:border-rose-400 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md';
-        }
-        if (checkNormal) checkNormal.classList.remove('hidden');
-        if (checkHard) checkHard.classList.add('hidden');
-        if (label) {
-            label.textContent = '選択中：ノーマルモード (主要・最終進化形)';
-            label.className = 'text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full';
-        }
-    } else {
-        if (cardNormal) {
-            cardNormal.className = 'p-5 rounded-2xl bg-white border-2 border-slate-200 hover:border-emerald-400 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md';
-        }
-        if (cardHard) {
-            cardHard.className = 'p-5 rounded-2xl bg-rose-50/40 border-2 border-rose-500 ring-2 ring-rose-500/20 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md';
-        }
-        if (checkNormal) checkNormal.classList.add('hidden');
-        if (checkHard) checkHard.classList.remove('hidden');
-        if (label) {
-            label.textContent = '選択中：ハードモード (全ポケモン)';
-            label.className = 'text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full';
+        if (check) {
+            check.classList.toggle('hidden', !isSelected);
         }
     }
 
-    renderQuizGenCards();
+    const label = document.getElementById('quiz-diff-active-label');
+    if (label) {
+        label.textContent = QUIZ_DIFF_STYLE_MAP[normalizedDiff].labelText;
+        label.className = QUIZ_DIFF_STYLE_MAP[normalizedDiff].labelCls;
+    }
+
+    const genPanel = document.getElementById('quiz-step2-gen-panel');
+    const championsPanel = document.getElementById('quiz-step2-champions-panel');
+    const isChampions = normalizedDiff === 'champions';
+    if (genPanel) genPanel.classList.toggle('hidden', isChampions);
+    if (championsPanel) championsPanel.classList.toggle('hidden', !isChampions);
+
+    if (isChampions) {
+        renderChampionsRegCards();
+        loadAllChampionsRegulationsForQuiz(false);
+    } else {
+        renderQuizGenCards();
+    }
     updateQuizRangeSummary();
 }
 
@@ -3063,7 +3092,188 @@ function getPokemonGeneration(p) {
 }
 
 // 絞り込み条件に応じた出題候補ポケモンの取得
+function getAvailableChampionsRegulations() {
+    const regs = [...CHAMPIONS_BASE_REGULATIONS];
+    const m9Cache = readChampionsCache(championsRankingsCache, getChampionsRankingsCacheKey('Doubles', 'M9'));
+    const curCache = readChampionsCache(championsRankingsCache, getChampionsRankingsCacheKey('Doubles', 'Current'));
+    if (curCache?.data?.rankings && m9Cache?.data?.rankings) {
+        const m9Ids = new Set(m9Cache.data.rankings.map(x => x.showdownId));
+        const curDiffers = curCache.data.rankings.length !== m9Cache.data.rankings.length
+            || curCache.data.rankings.some(x => !m9Ids.has(x.showdownId));
+        if (curDiffers) {
+            regs.push({
+                id: 'reg-latest',
+                name: '最新レギュレーション',
+                season: 'Current',
+                period: '現行シーズン',
+                desc: '現在開催中の最新ルール',
+                color: 'rose'
+            });
+        }
+    }
+    return regs;
+}
+
+function getSelectedChampionsRegInfo() {
+    const regs = getAvailableChampionsRegulations();
+    return regs.find(r => r.id === quizSelectedChampionsReg) || regs[regs.length - 1];
+}
+
+function getChampionsRegulationCandidates(regId = quizSelectedChampionsReg) {
+    if (!pokemonList || pokemonList.length === 0) return [];
+    const regs = getAvailableChampionsRegulations();
+    const reg = regs.find(r => r.id === regId) || regs[regs.length - 1];
+    if (!reg) return [];
+
+    const cached = readChampionsCache(championsRankingsCache, getChampionsRankingsCacheKey('Doubles', reg.season));
+    const list = cached?.data?.rankings;
+    if (!Array.isArray(list) || list.length === 0) return [];
+
+    const seenIds = new Set();
+    const candidates = [];
+    for (const entry of list) {
+        const resolved = resolveChampionsPokemon(entry);
+        const p = resolved?.pokemon;
+        if (p && !seenIds.has(p.id)) {
+            seenIds.add(p.id);
+            candidates.push(p);
+        }
+    }
+    return candidates;
+}
+
+function selectChampionsRegulation(regId) {
+    quizSelectedChampionsReg = regId;
+    renderChampionsRegCards();
+    updateQuizRangeSummary();
+}
+
+let _quizChampionsRegLoadingPromise = null;
+
+async function loadAllChampionsRegulationsForQuiz(forceRefresh = false) {
+    if (_quizChampionsRegLoadingPromise && !forceRefresh) {
+        return _quizChampionsRegLoadingPromise;
+    }
+
+    const statusEl = document.getElementById('quiz-champions-reg-status');
+    const regsToCheck = [...CHAMPIONS_BASE_REGULATIONS, { id: 'reg-latest', season: 'Current' }];
+    const targets = regsToCheck.filter(reg => {
+        if (forceRefresh) return true;
+        const c = readChampionsCache(championsRankingsCache, getChampionsRankingsCacheKey('Doubles', reg.season));
+        return !c || !c.data || !Array.isArray(c.data.rankings) || c.isExpired;
+    });
+
+    if (targets.length === 0) {
+        if (statusEl) statusEl.classList.add('hidden');
+        renderChampionsRegCards();
+        updateQuizRangeSummary();
+        return;
+    }
+
+    if (statusEl) {
+        statusEl.className = 'text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 flex items-center gap-2';
+        statusEl.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>レギュレーション別の内定ポケモンを読み込み中...</span>';
+    }
+
+    _quizChampionsRegLoadingPromise = (async () => {
+        let failedCount = 0;
+        await Promise.all(targets.map(async reg => {
+            const cacheKey = getChampionsRankingsCacheKey('Doubles', reg.season);
+            const url = `${CHAMPIONS_API_BASE}/rankings?format=Doubles${reg.season !== 'Current' ? `&season=${encodeURIComponent(reg.season)}` : ''}`;
+            try {
+                const data = await fetchJsonWithTimeout(url, 12000);
+                if (data && Array.isArray(data.rankings)) {
+                    writeChampionsCache(championsRankingsCache, cacheKey, data);
+                } else {
+                    failedCount++;
+                }
+            } catch (err) {
+                const stale = readChampionsCache(championsRankingsCache, cacheKey);
+                if (!stale?.data?.rankings) failedCount++;
+            }
+        }));
+
+        if (statusEl) {
+            if (failedCount > 0 && getChampionsRegulationCandidates(quizSelectedChampionsReg).length === 0) {
+                statusEl.className = 'text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2';
+                statusEl.innerHTML = '<span><i class="fa-solid fa-triangle-exclamation mr-1"></i>内定データの取得に失敗しました。</span><button type="button" onclick="loadAllChampionsRegulationsForQuiz(true)" class="underline cursor-pointer">再試行</button>';
+            } else {
+                statusEl.classList.add('hidden');
+            }
+        }
+        renderChampionsRegCards();
+        updateQuizRangeSummary();
+    })().finally(() => {
+        _quizChampionsRegLoadingPromise = null;
+    });
+
+    return _quizChampionsRegLoadingPromise;
+}
+
+function renderChampionsRegCards() {
+    const container = document.getElementById('quiz-champions-reg-cards-container');
+    if (!container) return;
+
+    const regs = getAvailableChampionsRegulations();
+    if (!regs.some(r => r.id === quizSelectedChampionsReg)) {
+        quizSelectedChampionsReg = regs[regs.length - 1].id;
+    }
+
+    const themeMap = {
+        emerald: { bg: 'bg-emerald-50/70', border: 'border-emerald-500', checkBg: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-700', iconBg: 'bg-emerald-100 text-emerald-600' },
+        sky: { bg: 'bg-sky-50/70', border: 'border-sky-500', checkBg: 'bg-sky-500', badge: 'bg-sky-100 text-sky-700', iconBg: 'bg-sky-100 text-sky-600' },
+        amber: { bg: 'bg-amber-50/70', border: 'border-amber-500', checkBg: 'bg-amber-500', badge: 'bg-amber-100 text-amber-800', iconBg: 'bg-amber-100 text-amber-600' },
+        indigo: { bg: 'bg-indigo-50/70', border: 'border-indigo-500', checkBg: 'bg-indigo-600', badge: 'bg-indigo-100 text-indigo-700', iconBg: 'bg-indigo-100 text-indigo-600' },
+        rose: { bg: 'bg-rose-50/70', border: 'border-rose-500', checkBg: 'bg-rose-500', badge: 'bg-rose-100 text-rose-700', iconBg: 'bg-rose-100 text-rose-600' }
+    };
+
+    container.innerHTML = regs.map(reg => {
+        const isSelected = reg.id === quizSelectedChampionsReg;
+        const theme = themeMap[reg.color] || themeMap.indigo;
+        const count = getChampionsRegulationCandidates(reg.id).length;
+
+        const cardCls = isSelected
+            ? `p-3.5 rounded-2xl ${theme.bg} border-2 ${theme.border} ring-1 ring-black/5 transition-all text-left flex items-center justify-between gap-3 cursor-pointer shadow-xs hover:shadow-sm`
+            : 'p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-indigo-300 opacity-75 hover:opacity-100 transition-all text-left flex items-center justify-between gap-3 cursor-pointer';
+
+        const checkHtml = isSelected
+            ? `<div class="w-5 h-5 rounded-full ${theme.checkBg} text-white flex items-center justify-center text-[10px] font-black shadow-xs flex-shrink-0"><i class="fa-solid fa-check"></i></div>`
+            : '<div class="w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex-shrink-0"></div>';
+
+        return `
+            <div role="button" tabindex="0" onclick="selectChampionsRegulation('${reg.id}')"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectChampionsRegulation('${reg.id}');}"
+                class="${cardCls}">
+                <div class="flex items-center gap-3 min-w-0 flex-grow">
+                    ${checkHtml}
+                    <div class="w-9 h-9 rounded-xl ${theme.iconBg} flex items-center justify-center text-sm flex-shrink-0">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <div class="min-w-0 flex-grow">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs sm:text-sm font-black text-slate-900">${escapeChampionsHtml(reg.name)}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isSelected ? theme.badge : 'bg-slate-100 text-slate-500'}">
+                                ${count > 0 ? `${count}匹` : '読込中'}
+                            </span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeChampionsHtml(reg.period)} ・ ${escapeChampionsHtml(reg.desc)}</div>
+                    </div>
+                </div>
+                <button type="button" onclick="event.stopPropagation(); openQuizPoolPreviewModal('champions', '${reg.id}')"
+                    title="このレギュレーションの内定ポケモン一覧を見る"
+                    class="px-2 py-1.5 rounded-xl bg-white/90 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 text-[11px] font-bold transition-all flex items-center gap-1 flex-shrink-0 cursor-pointer shadow-2xs">
+                    <i class="fa-solid fa-list-ul text-[10px]"></i>
+                    <span>一覧</span>
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+
 function getFilteredCandidates(difficulty, genSet) {
+    if (difficulty === 'champions') {
+        return getChampionsRegulationCandidates(quizSelectedChampionsReg);
+    }
     if (!pokemonList || pokemonList.length === 0) return [];
     if (!genSet || genSet.size === 0) return [];
 
@@ -3077,6 +3287,10 @@ function getFilteredCandidates(difficulty, genSet) {
 
 // クイズバッジの表示テキスト生成
 function getQuizBadgeText(difficulty, genSet) {
+    if (difficulty === 'champions') {
+        const reg = getSelectedChampionsRegInfo();
+        return `🏆 ${reg ? reg.name : 'Champions'}`;
+    }
     const allGens = getAvailableGenerations();
     let genText = '';
     if (!genSet || genSet.size === 0) {
@@ -3141,15 +3355,230 @@ function renderQuizGenCards() {
                         <div class="text-[10px] text-slate-400 truncate">${info.sub || ''}</div>
                     </div>
                 </div>
-                <button type="button" onclick="event.stopPropagation(); startSingleGenQuiz(${gen})"
-                    title="この世代のみですぐ開始"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white/80 active:scale-95 transition-all text-xs flex-shrink-0 cursor-pointer">
-                    <i class="fa-solid fa-bolt"></i>
-                </button>
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <button type="button" onclick="event.stopPropagation(); openQuizPoolPreviewModal('gen', ${gen})"
+                        title="この世代の現在のモード出題ポケモン一覧を見る"
+                        class="px-2 py-1.5 rounded-lg bg-white/80 hover:bg-slate-100 text-slate-500 hover:text-slate-800 border border-slate-200/80 active:scale-95 transition-all text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-list-ul text-[10px]"></i>
+                        <span>一覧</span>
+                    </button>
+                    <button type="button" onclick="event.stopPropagation(); startSingleGenQuiz(${gen})"
+                        title="この世代のみですぐ開始"
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white/80 active:scale-95 transition-all text-xs cursor-pointer">
+                        <i class="fa-solid fa-bolt"></i>
+                    </button>
+                </div>
             </div>
         `;
     }
     container.innerHTML = html;
+}
+
+// ================= 出題・内定ポケモン一覧プレビューモーダル =================
+let _quizPoolPreviewList = [];
+let _quizPoolPreviewGenFilter = 'all';
+let _quizPoolPreviewLimit = 90;
+
+function openCurrentQuizPoolPreviewModal() {
+    if (quizSelectedDifficulty === 'champions') {
+        openQuizPoolPreviewModal('champions', quizSelectedChampionsReg);
+        return;
+    }
+    openQuizPoolPreviewModal('current', null);
+}
+
+function openQuizPoolPreviewModal(scope, key) {
+    const modal = document.getElementById('detail-modal');
+    const content = document.getElementById('modal-content');
+    if (!modal || !content) return;
+
+    let title = '';
+    let subtitle = '';
+    let pool = [];
+    let showGenFilter = true;
+
+    if (scope === 'gen') {
+        const genNum = Number(key);
+        const info = GENERATION_CONFIG[genNum] || ensureGenerationRegistered(genNum);
+        const diffLabel = quizSelectedDifficulty === 'normal' ? 'ノーマル（主要・最終進化）' : 'ハード（全フォルム）';
+        pool = getFilteredCandidates(quizSelectedDifficulty, new Set([genNum]));
+        title = `${info ? `${info.name} ${info.region}` : `第${genNum}世代`} の出題ポケモン`;
+        subtitle = `${diffLabel} ・ ${pool.length}匹`;
+        showGenFilter = false;
+    } else if (scope === 'champions') {
+        const regs = getAvailableChampionsRegulations();
+        const reg = regs.find(r => r.id === key) || getSelectedChampionsRegInfo();
+        pool = getChampionsRegulationCandidates(reg?.id || key);
+        title = `${reg ? reg.name : 'Pokémon Champions'} 内定ポケモン`;
+        subtitle = `${reg ? reg.period : ''} ・ ${pool.length}匹`;
+        showGenFilter = true;
+    } else {
+        pool = getFilteredCandidates(quizSelectedDifficulty, quizSelectedGens);
+        const diffLabel = quizSelectedDifficulty === 'normal' ? 'ノーマル' : 'ハード';
+        title = `現在の出題候補一覧（${diffLabel}）`;
+        subtitle = `選択中の条件で出題される ${pool.length}匹`;
+        showGenFilter = quizSelectedGens.size > 1;
+    }
+
+    _quizPoolPreviewList = [...pool].sort((a, b) => (a.baseId || a.id) - (b.baseId || b.id) || a.id - b.id);
+    _quizPoolPreviewGenFilter = 'all';
+    _quizPoolPreviewLimit = 90;
+
+    const presentGens = Array.from(new Set(_quizPoolPreviewList.map(p => getPokemonGeneration(p)))).sort((a, b) => a - b);
+    const genFilterHtml = (showGenFilter && presentGens.length > 1)
+        ? `<div id="quiz-pool-gen-tabs" class="flex items-center gap-1.5 flex-wrap">
+               <button type="button" onclick="setQuizPoolPreviewGenFilter('all')" data-gen-tab="all"
+                   class="px-2.5 py-1 rounded-lg text-[11px] font-black bg-indigo-600 text-white cursor-pointer">
+                   すべて (${_quizPoolPreviewList.length})
+               </button>
+               ${presentGens.map(g => {
+                   const gInfo = GENERATION_CONFIG[g];
+                   const gCount = _quizPoolPreviewList.filter(p => getPokemonGeneration(p) === g).length;
+                   return `<button type="button" onclick="setQuizPoolPreviewGenFilter(${g})" data-gen-tab="${g}"
+                               class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+                               ${gInfo ? gInfo.name : `第${g}世代`} (${gCount})
+                           </button>`;
+               }).join('')}
+           </div>`
+        : '';
+
+    content.innerHTML = `
+        <div class="p-5 sm:p-6 flex flex-col gap-4">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-indigo-100 text-indigo-700">内定・出題一覧</span>
+                        <span id="quiz-pool-preview-count-badge" class="text-xs font-bold text-slate-500">${escapeChampionsHtml(subtitle)}</span>
+                    </div>
+                    <h3 class="text-lg sm:text-xl font-black text-slate-800 mt-1">${escapeChampionsHtml(title)}</h3>
+                </div>
+                <button type="button" onclick="closeDetailModal()" aria-label="閉じる"
+                    class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors flex-shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                </div>
+                <input id="quiz-pool-preview-search" type="text" placeholder="ポケモン名（ひらがな・カタカナ・英語）やタイプで絞り込み..."
+                    oninput="renderQuizPoolPreviewGrid(true)"
+                    class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+            </div>
+
+            ${genFilterHtml}
+
+            <div id="quiz-pool-preview-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[55vh] overflow-y-auto pr-1">
+            </div>
+        </div>
+    `;
+
+    renderQuizPoolPreviewGrid(true);
+
+    modal.classList.remove('hidden');
+    setTimeout(() => {
+        modal.classList.remove('opacity-0');
+        modal.querySelector('#modal-content').classList.remove('scale-95');
+    }, 10);
+}
+
+function setQuizPoolPreviewGenFilter(gen) {
+    _quizPoolPreviewGenFilter = gen;
+    _quizPoolPreviewLimit = 90;
+    const tabs = document.querySelectorAll('#quiz-pool-gen-tabs button');
+    tabs.forEach(btn => {
+        const isMatch = String(btn.getAttribute('data-gen-tab')) === String(gen);
+        btn.className = isMatch
+            ? 'px-2.5 py-1 rounded-lg text-[11px] font-black bg-indigo-600 text-white cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer';
+    });
+    renderQuizPoolPreviewGrid(true);
+}
+
+function showMoreQuizPoolPreview() {
+    _quizPoolPreviewLimit += 90;
+    renderQuizPoolPreviewGrid(false);
+}
+
+function renderQuizPoolPreviewGrid(resetLimit = false) {
+    const grid = document.getElementById('quiz-pool-preview-grid');
+    if (!grid) return;
+    if (resetLimit) _quizPoolPreviewLimit = 90;
+
+    const queryRaw = (document.getElementById('quiz-pool-preview-search')?.value || '').trim();
+    const queryLower = queryRaw.toLowerCase();
+    const queryKata = toKatakana(queryLower);
+    const queryHira = toHiragana(queryLower);
+
+    let filtered = _quizPoolPreviewList;
+    if (_quizPoolPreviewGenFilter !== 'all') {
+        const gNum = Number(_quizPoolPreviewGenFilter);
+        filtered = filtered.filter(p => getPokemonGeneration(p) === gNum);
+    }
+    if (queryRaw) {
+        filtered = filtered.filter(p => {
+            if ((p.types || []).some(t => t.includes(queryRaw))) return true;
+            const sc = ensureSearchCache(p);
+            if (!sc) return (p.name || '').includes(queryRaw);
+            return sc.name.includes(queryLower)
+                || sc.nameHira.includes(queryHira)
+                || sc.form.includes(queryLower)
+                || sc.formHira.includes(queryHira)
+                || sc.rawName.includes(queryLower)
+                || sc.aliasesKata.some(a => a.includes(queryKata))
+                || sc.aliasesHira.some(a => a.includes(queryHira))
+                || sc.idStr === queryRaw
+                || sc.baseIdStr === queryRaw;
+        });
+    }
+
+    if (filtered.length === 0) {
+        grid.innerHTML = '<div class="col-span-full py-10 text-center text-xs text-slate-400 font-bold">条件に一致するポケモンがいません</div>';
+        return;
+    }
+
+    const visible = queryRaw ? filtered : filtered.slice(0, _quizPoolPreviewLimit);
+    const cardsHtml = visible.map(p => {
+        const gen = getPokemonGeneration(p);
+        const typeHtml = (p.types || []).map(t => {
+            const tc = typeColors[t] || { bg: 'bg-slate-400', text: 'text-white' };
+            return `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold ${tc.bg} ${tc.text}">${escapeChampionsHtml(t)}</span>`;
+        }).join('');
+        return `
+            <button type="button" onclick="openDetailModalFromId(${p.id})"
+                class="flex items-center gap-2.5 p-2.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/80 transition-all text-left cursor-pointer group">
+                <div class="w-12 h-12 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center flex-shrink-0 p-1">
+                    <img src="${escapeChampionsHtml(getPokemonImageUrl(p))}" alt="${escapeChampionsHtml(p.name)}" loading="lazy"
+                         onerror="handlePokemonImageError(this, ${p.id}, ${p.baseId || p.id})"
+                         class="w-full h-full object-contain group-hover:scale-105 transition-transform">
+                </div>
+                <div class="min-w-0 flex-grow">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[10px] font-bold text-slate-400">No.${String(p.baseId || p.id).padStart(4, '0')} ・ 第${gen}世代</span>
+                        <span class="text-[10px] font-extrabold text-slate-500">計${p.total}</span>
+                    </div>
+                    <div class="text-xs font-black text-slate-800 truncate">${escapeChampionsHtml(p.name)}</div>
+                    <div class="flex items-center gap-1 flex-wrap mt-1">
+                        ${typeHtml}
+                        ${getFormBadgeHtml(p)}
+                    </div>
+                </div>
+            </button>
+        `;
+    }).join('');
+
+    const remaining = !queryRaw ? (filtered.length - visible.length) : 0;
+    const moreHtml = remaining > 0
+        ? `<div class="col-span-full flex justify-center pt-1">
+               <button type="button" onclick="showMoreQuizPoolPreview()"
+                   class="px-4 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-black cursor-pointer">
+                   さらに表示する（残り ${remaining}匹）
+               </button>
+           </div>`
+        : '';
+
+    grid.innerHTML = cardsHtml + moreHtml;
 }
 
 // リアルタイム集計バー & 開始ボタンの表示更新
@@ -3171,7 +3600,33 @@ function updateQuizRangeSummary() {
     const count = candidates.length;
 
     if (countEl) {
-        countEl.textContent = `${count} 匹`;
+        countEl.textContent = (quizSelectedDifficulty === 'champions' && count === 0)
+            ? '読込中...'
+            : `${count} 匹`;
+    }
+
+    if (quizSelectedDifficulty === 'champions') {
+        const reg = getSelectedChampionsRegInfo();
+        const regName = reg ? reg.name : 'Champions';
+        if (summaryTextEl) {
+            summaryTextEl.textContent = `${regName} 【Champions内定】`;
+        }
+        if (count === 0) {
+            if (startBtn) {
+                startBtn.disabled = true;
+                startBtn.className = 'w-full py-4 px-6 rounded-2xl bg-slate-300 text-slate-500 font-black text-base sm:text-lg shadow-none cursor-not-allowed transition-all flex items-center justify-center gap-2.5';
+            }
+            if (startBtnLabel) startBtnLabel.textContent = '内定ポケモンを読み込み中...';
+            if (warningEl) warningEl.classList.add('hidden');
+        } else {
+            if (startBtn) {
+                startBtn.disabled = false;
+                startBtn.className = 'w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-98 text-white font-black text-base sm:text-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer';
+            }
+            if (startBtnLabel) startBtnLabel.textContent = `この条件でクイズを開始！（${regName} / ${count}匹）`;
+            if (warningEl) warningEl.classList.add('hidden');
+        }
+        return;
     }
 
     let genText = '';
@@ -3215,24 +3670,32 @@ function updateQuizRangeSummary() {
 function startConfiguredQuiz() {
     unlockAudioPlayback();
     resetStatMelodyState();
-    if (!quizSelectedGens || quizSelectedGens.size === 0) {
+    const isChampionsMode = quizSelectedDifficulty === 'champions';
+    if (!isChampionsMode && (!quizSelectedGens || quizSelectedGens.size === 0)) {
         alert('出題する世代を1つ以上選択してください。');
         return;
     }
 
     const candidates = getFilteredCandidates(quizSelectedDifficulty, quizSelectedGens);
     if (!candidates || candidates.length === 0 || pokemonList.length < 50) {
+        if (isChampionsMode && pokemonList.length >= 50) {
+            loadAllChampionsRegulationsForQuiz(true);
+            alert('内定ポケモンデータを取得しています。数秒後にもう一度お試しください。');
+            return;
+        }
         console.warn('出題候補が0件またはデータ不足のため、自動リカバリー（PokeAPI再同期）を実行します。');
         triggerAutoDataRecovery();
         return;
     }
 
     const allGens = getAvailableGenerations();
-    quizCurrentMode = (allGens.length > 0 && allGens.every(g => quizSelectedGens.has(g)))
-        ? quizSelectedDifficulty
-        : (quizSelectedGens.size === 1
-            ? `gen-${Array.from(quizSelectedGens)[0]}-${quizSelectedDifficulty}`
-            : `custom-${quizSelectedDifficulty}`);
+    quizCurrentMode = isChampionsMode
+        ? `champions-${quizSelectedChampionsReg}`
+        : ((allGens.length > 0 && allGens.every(g => quizSelectedGens.has(g)))
+            ? quizSelectedDifficulty
+            : (quizSelectedGens.size === 1
+                ? `gen-${Array.from(quizSelectedGens)[0]}-${quizSelectedDifficulty}`
+                : `custom-${quizSelectedDifficulty}`));
 
     quizRemainingAttempts = QUIZ_MAX_ATTEMPTS;
     quizGuessedList = [];

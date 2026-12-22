@@ -25,10 +25,10 @@
         integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
         crossorigin="anonymous" referrerpolicy="no-referrer">
     <!-- カスタムCSS -->
-    <link rel="stylesheet" href="style.css?v=20261209b">
+    <link rel="stylesheet" href="style.css?v=20261222b">
     <!-- Pokémon Champions 日本語化辞書 & アプリケーションロジックJS -->
-    <script src="champions-i18n.js?v=20261209b" defer></script>
-    <script src="script.js?v=20261209b" defer></script>
+    <script src="champions-i18n.js?v=20261222b" defer></script>
+    <script src="script.js?v=20261222b" defer></script>
 </head>
 
 <body class="min-h-screen text-slate-800 flex flex-col">
@@ -132,7 +132,7 @@
                     </span>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     <!-- ノーマルモードカード -->
                     <button type="button" id="quiz-diff-card-normal" onclick="selectQuizDifficulty('normal')"
                         class="p-5 rounded-2xl bg-emerald-50/40 border-2 border-emerald-500 ring-2 ring-emerald-500/20 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md">
@@ -188,49 +188,108 @@
                             </p>
                         </div>
                     </button>
+
+                    <!-- ポケモンチャンピオンモードカード -->
+                    <button type="button" id="quiz-diff-card-champions" onclick="selectQuizDifficulty('champions')"
+                        class="p-5 rounded-2xl bg-white border-2 border-slate-200 hover:border-indigo-400 transition-all text-left flex flex-col justify-between gap-3 group cursor-pointer shadow-sm hover:shadow-md">
+                        <div class="flex justify-between items-start">
+                            <div
+                                class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-trophy"></i>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span
+                                    class="text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full">内定限定</span>
+                                <div id="quiz-diff-check-champions"
+                                    class="w-5 h-5 rounded-full bg-indigo-500 text-white flex items-center justify-center text-[10px] font-black shadow-xs hidden">
+                                    <i class="fa-solid fa-check"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <div
+                                class="text-base font-black text-slate-900 group-hover:text-indigo-700 transition-colors">
+                                ポケモンチャンピオンモード
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                                Pokémon Champions に内定しているポケモンのみから、レギュレーション別に出題。
+                            </p>
+                        </div>
+                    </button>
                 </div>
             </div>
 
-            <!-- ステップ 2: 出題世代を絞り込む -->
+            <!-- ステップ 2: 出題世代 / レギュレーションを絞り込む -->
             <div class="flex flex-col gap-3 pt-4 border-t border-slate-200/90">
-                <div class="flex items-center justify-between flex-wrap gap-2">
-                    <div class="flex items-center gap-2">
-                        <span
-                            class="w-5 h-5 rounded-full bg-slate-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
-                        <div>
-                            <h3 class="text-sm font-black text-slate-900">出題する世代・地方（絞り込み）</h3>
-                            <p class="text-[11px] text-slate-500">複数選択可能。タップでON/OFFを切り替えて好きな世代を組み合わせられます。</p>
+                <!-- 世代絞り込みパネル (ノーマル / ハード時) -->
+                <div id="quiz-step2-gen-panel" class="flex flex-col gap-3">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div class="flex items-center gap-2">
+                            <span
+                                class="w-5 h-5 rounded-full bg-slate-900 text-white text-[11px] font-black flex items-center justify-center">2</span>
+                            <div>
+                                <h3 class="text-sm font-black text-slate-900">出題する世代・地方（絞り込み）</h3>
+                                <p class="text-[11px] text-slate-500">複数選択可能。タップでON/OFFを切り替えて好きな世代を組み合わせられます。</p>
+                            </div>
+                        </div>
+
+                        <!-- 一括操作・プリセットボタン -->
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button type="button" onclick="selectAllGenFilters()"
+                                class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer border border-slate-200">
+                                <i class="fa-solid fa-check-double text-[10px] mr-1 text-slate-500"></i>全選択
+                            </button>
+                            <button type="button" onclick="clearAllGenFilters()"
+                                class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer border border-slate-200">
+                                <i class="fa-solid fa-xmark text-[10px] mr-1 text-slate-500"></i>全解除
+                            </button>
+                            <button type="button" onclick="selectGenPreset('early')" title="第1〜3世代 (カントー・ジョウト・ホウエン)"
+                                class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all cursor-pointer border border-slate-200">
+                                1〜3世代
+                            </button>
+                            <button type="button" onclick="selectGenPreset('mid')" title="第4〜6世代 (シンオウ・イッシュ・カロス)"
+                                class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all cursor-pointer border border-slate-200">
+                                4〜6世代
+                            </button>
+                            <button type="button" id="quiz-gen-preset-late" onclick="selectGenPreset('late')" title="第7世代以降の最新世代まで"
+                                class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all cursor-pointer border border-slate-200">
+                                7〜9世代
+                            </button>
                         </div>
                     </div>
 
-                    <!-- 一括操作・プリセットボタン -->
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <button type="button" onclick="selectAllGenFilters()"
-                            class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer border border-slate-200">
-                            <i class="fa-solid fa-check-double text-[10px] mr-1 text-slate-500"></i>全選択
-                        </button>
-                        <button type="button" onclick="clearAllGenFilters()"
-                            class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer border border-slate-200">
-                            <i class="fa-solid fa-xmark text-[10px] mr-1 text-slate-500"></i>全解除
-                        </button>
-                        <button type="button" onclick="selectGenPreset('early')" title="第1〜3世代 (カントー・ジョウト・ホウエン)"
-                            class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all cursor-pointer border border-slate-200">
-                            1〜3世代
-                        </button>
-                        <button type="button" onclick="selectGenPreset('mid')" title="第4〜6世代 (シンオウ・イッシュ・カロス)"
-                            class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all cursor-pointer border border-slate-200">
-                            4〜6世代
-                        </button>
-                        <button type="button" id="quiz-gen-preset-late" onclick="selectGenPreset('late')" title="第7世代以降の最新世代まで"
-                            class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 transition-all cursor-pointer border border-slate-200">
-                            7〜9世代
-                        </button>
+                    <!-- 世代カード一覧コンテナ (PokeAPI連携で自動拡張) -->
+                    <div id="quiz-gen-cards-container" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-1">
+                        <!-- JavaScriptで初期化・レンダリング -->
                     </div>
                 </div>
 
-                <!-- 世代カード一覧コンテナ (PokeAPI連携で自動拡張) -->
-                <div id="quiz-gen-cards-container" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-1">
-                    <!-- JavaScriptで初期化・レンダリング -->
+                <!-- Champions レギュレーション絞り込みパネル (ポケモンチャンピオンモード時) -->
+                <div id="quiz-step2-champions-panel" class="flex flex-col gap-3 hidden">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div class="flex items-center gap-2">
+                            <span
+                                class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center">2</span>
+                            <div>
+                                <h3 class="text-sm font-black text-slate-900">出題するレギュレーション（絞り込み）</h3>
+                                <p class="text-[11px] text-slate-500">Pokémon Champions の対戦レギュレーションを選択して、内定ポケモンのみから出題します。</p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="loadAllChampionsRegulationsForQuiz(true)"
+                            class="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-all cursor-pointer border border-indigo-200 flex items-center gap-1">
+                            <i class="fa-solid fa-arrows-rotate text-[10px]"></i>
+                            <span>レギュレーション更新</span>
+                        </button>
+                    </div>
+
+                    <div id="quiz-champions-reg-status" class="hidden text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-notch fa-spin"></i>
+                        <span>内定ポケモンリストを読み込み中...</span>
+                    </div>
+
+                    <div id="quiz-champions-reg-cards-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-1">
+                        <!-- JavaScriptでレンダリング -->
+                    </div>
                 </div>
 
                 <!-- リアルタイム情報バー -->
@@ -241,11 +300,17 @@
                         <span class="font-bold text-slate-600">現在の出題範囲:</span>
                         <span id="quiz-range-summary-text" class="font-black text-rose-600">全世代 【ノーマル】</span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-slate-500">出題候補数:</span>
                         <strong id="quiz-range-count"
                             class="font-black text-slate-900 bg-white border border-slate-200 px-2.5 py-0.5 rounded-lg shadow-2xs text-sm">--
                             匹</strong>
+                        <button type="button" id="quiz-range-preview-btn" onclick="openCurrentQuizPoolPreviewModal()"
+                            title="現在選択中の条件で出題される内定ポケモン一覧を確認"
+                            class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 shadow-2xs transition-all cursor-pointer flex items-center gap-1">
+                            <i class="fa-solid fa-list-ul text-[10px]"></i>
+                            <span>内定一覧</span>
+                        </button>
                         <button type="button" onclick="triggerManualDataSync()"
                             title="ポケモンデータが足りない・読み込まれない時はここをクリックして再取得"
                             class="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-white text-slate-600 hover:text-rose-600 border border-slate-200 shadow-2xs transition-all cursor-pointer flex items-center gap-1">
