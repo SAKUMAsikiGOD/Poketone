@@ -392,6 +392,11 @@ function shouldExcludePokemon(rawName, id, baseId) {
         return true;
     }
 
+    // 17.6 ミミッキュ (ばけたすがた) の重複除外 (種族値が通常 ID 778 と同一のため ID 10143 を除外)
+    if (n.includes('mimikyu-busted') || id === 10143) {
+        return true;
+    }
+
     // 18. 非公式・存在しない架空メガシンカ（メガメガヤンマ / メガリザードンZ / メガミュウツーZ）の完全除外
     if (
         n.includes('yanmega-mega') || n.includes('charizard-mega-z') || n.includes('mewtwo-mega-z') ||
