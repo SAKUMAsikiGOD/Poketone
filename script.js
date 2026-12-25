@@ -3124,6 +3124,23 @@ function getSelectedChampionsRegInfo() {
     return regs.find(r => r.id === quizSelectedChampionsReg) || regs[regs.length - 1];
 }
 
+const CHAMPIONS_REG_ORDER = {
+    'reg-ma': 1,
+    'reg-mb': 2,
+    'reg-mc': 3,
+    'reg-md': 4,
+    'reg-latest': 5
+};
+
+// 元のポケモンが先行参戦し、後のレギュレーションから追加解禁されたメガシンカの最小順序
+const CHAMPIONS_MEGA_MIN_REG_ORDER = {
+    'raichu-mega-x': 2,   // M-B (M3~)
+    'raichu-mega-y': 2,   // M-B (M3~)
+    'absol-mega-z': 3,    // M-C (M6~)
+    'garchomp-mega-z': 3, // M-C (M6~)
+    'lucario-mega-z': 3   // M-C (M6~)
+};
+
 function getChampionsRegulationCandidates(regId = quizSelectedChampionsReg) {
     if (!pokemonList || pokemonList.length === 0) return [];
     const regs = getAvailableChampionsRegulations();
@@ -3135,15 +3152,36 @@ function getChampionsRegulationCandidates(regId = quizSelectedChampionsReg) {
     if (!Array.isArray(list) || list.length === 0) return [];
 
     const seenIds = new Set();
+    const allowedBaseIds = new Set();
     const candidates = [];
     for (const entry of list) {
         const resolved = resolveChampionsPokemon(entry);
         const p = resolved?.pokemon;
-        if (p && !seenIds.has(p.id)) {
-            seenIds.add(p.id);
-            candidates.push(p);
+        if (p) {
+            allowedBaseIds.add(p.baseId || p.id);
+            if (!seenIds.has(p.id)) {
+                seenIds.add(p.id);
+                candidates.push(p);
+            }
         }
     }
+
+    // 内定ポケモンのメガシンカ形態も該当レギュレーションの解禁状況に合わせて含める
+    const currentOrder = CHAMPIONS_REG_ORDER[reg.id] || 5;
+    for (const p of pokemonList) {
+        if (!p || seenIds.has(p.id)) continue;
+        const rawLower = (p.rawName || '').toLowerCase();
+        const isMega = p.formType === 'mega' || /-mega(?:-|$)/.test(rawLower);
+        if (!isMega) continue;
+        if (!allowedBaseIds.has(p.baseId || p.id)) continue;
+
+        const minOrder = CHAMPIONS_MEGA_MIN_REG_ORDER[rawLower] || 1;
+        if (currentOrder < minOrder) continue;
+
+        seenIds.add(p.id);
+        candidates.push(p);
+    }
+
     return candidates;
 }
 
