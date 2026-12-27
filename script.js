@@ -723,11 +723,20 @@ function extractJapaneseName(names, fallback = '') {
     return entry?.name || fallback;
 }
 
-function loadJsonStorage(key, fallback = null) {
+function loadJsonStorage(key, fallback = null, validator = null) {
     try {
         const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (typeof validator === 'function' && !validator(parsed)) {
+            console.warn(`Corrupted cache structure detected for "${key}". Removing broken entry.`);
+            try { localStorage.removeItem(key); } catch (e) { }
+            return fallback;
+        }
+        return parsed;
     } catch (e) {
+        console.warn(`JSON parse error in cache "${key}". Removing corrupted entry.`);
+        try { localStorage.removeItem(key); } catch (rmErr) { }
         return fallback;
     }
 }
@@ -739,8 +748,8 @@ function saveJsonStorage(key, value) {
 }
 
 function loadApiMeta() {
-    const meta = loadJsonStorage(API_META_KEY, {});
-    return (meta && typeof meta === 'object') ? meta : {};
+    const meta = loadJsonStorage(API_META_KEY, {}, val => val && typeof val === 'object' && !Array.isArray(val));
+    return meta || {};
 }
 
 function saveApiMeta(patch) {
@@ -802,6 +811,68 @@ function checkAllGensPresent(list) {
         if (count < 5) return false; // 基本1〜9世代に各最低5匹以上存在すること
     }
     return true;
+}
+
+/**
+ * 単一ポケモンレコードの必須フィールド・種族値整合性を検証する
+ */
+function isValidPokemonRecord(p) {
+    if (!p || typeof p !== 'object') return false;
+    if (!Number.isInteger(p.id) || p.id <= 0) return false;
+    if (typeof p.name !== 'string' || p.name.trim().length === 0) return false;
+    if (typeof p.rawName !== 'string' || p.rawName.trim().length === 0) return false;
+    if (!Array.isArray(p.types) || p.types.length === 0 || p.types.some(t => typeof t !== 'string' || t.trim().length === 0)) {
+        return false;
+    }
+    const statKeys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe', 'total'];
+    for (const k of statKeys) {
+        if (!Number.isFinite(p[k]) || p[k] <= 0) return false;
+    }
+    if (p.total !== (p.hp + p.atk + p.def + p.spa + p.spd + p.spe)) return false;
+    return true;
+}
+
+/**
+ * キャッシュ配列全体の破損・重複・完全性を検証する
+ */
+function validatePokemonListIntegrity(rawList) {
+    if (!Array.isArray(rawList) || rawList.length === 0) {
+        return { valid: false, corrupted: true, reason: 'invalid_array', cleanItems: [], corruptedCount: 0 };
+    }
+    const seenIds = new Set();
+    const cleanItems = [];
+    let corruptedCount = 0;
+
+    for (const item of rawList) {
+        if (!isValidPokemonRecord(item)) {
+            corruptedCount++;
+            continue;
+        }
+        if (seenIds.has(item.id)) {
+            corruptedCount++;
+            continue;
+        }
+        seenIds.add(item.id);
+        cleanItems.push(item);
+    }
+
+    const isComplete = cleanItems.length >= 1000 && checkAllGensPresent(cleanItems);
+    return {
+        valid: corruptedCount === 0 && isComplete,
+        corrupted: corruptedCount > 0,
+        isComplete,
+        corruptedCount,
+        cleanItems
+    };
+}
+
+function clearAllPokemonDataCache() {
+    try {
+        [
+            POKETONE_CACHE_KEY, POKETONE_SYNC_FLAG_KEY, API_META_KEY, DYNAMIC_GEN_META_KEY,
+            'poketone_cache_complete', 'poketone_mega_sync_v12', ...LEGACY_POKETONE_CACHE_KEYS
+        ].forEach(k => localStorage.removeItem(k));
+    } catch (e) { }
 }
 
 let isRecoveringData = false;
@@ -1184,9 +1255,11 @@ async function checkAndSyncPokeApiUpdatesInBackground() {
 
 async function fetchOptimizedPokemonData(forceRefresh = false) {
     let isBackgroundDiffSync = false;
+    let effectiveForceRefresh = forceRefresh;
+    let detectedCacheCorruption = false;
 
     // 1. 既存キャッシュの探索 (forceRefresh でない場合のみ)
-    if (!forceRefresh) {
+    if (!effectiveForceRefresh) {
         let cached = null;
         try {
             cached = localStorage.getItem(POKETONE_CACHE_KEY);
@@ -1202,42 +1275,58 @@ async function fetchOptimizedPokemonData(forceRefresh = false) {
             try {
                 const rawList = JSON.parse(cached);
                 if (Array.isArray(rawList) && rawList.length > 0) {
-                    pokemonList = cleanAndMigrateCachedPokemon(rawList);
-                    rebuildDerivedPokemonMeta();
-                    saveJsonStorage(POKETONE_CACHE_KEY, pokemonList);
+                    const migrated = cleanAndMigrateCachedPokemon(rawList);
+                    const integrity = validatePokemonListIntegrity(migrated);
 
-                    refreshSyncUi(true);
-
-                    // キャッシュ完全性チェック（1000件以上かつ全世代揃っており、同期済みなら即表示＋裏で新データ差分チェック）
-                    const isComplete = (pokemonList.length >= 1000) && checkAllGensPresent(pokemonList);
-                    const hasSyncedLatest = localStorage.getItem(POKETONE_SYNC_FLAG_KEY) === 'true';
-                    if (isComplete && hasSyncedLatest) {
-                        const banner = document.getElementById('loading-banner');
-                        if (banner) banner.classList.add('hidden');
-                        updateLoadedCount();
-                        console.log("Loaded " + pokemonList.length + " pokemon from cache successfully (Complete data).");
-                        // 新ポケモンや新世代が PokeAPI に追加されていないかバックグラウンドで確認
-                        checkAndSyncPokeApiUpdatesInBackground();
-                        return;
-                    } else if (isComplete) {
-                        isBackgroundDiffSync = true;
-                        console.log("Loaded cached data (" + pokemonList.length + "). Checking PokeAPI in background for updates...");
+                    if (integrity.corrupted) {
+                        console.warn(`Detected ${integrity.corruptedCount} corrupted/duplicate pokemon record(s) in cache. Resetting cache for clean re-sync.`);
+                        clearAllPokemonDataCache();
+                        speciesGenMap = {};
+                        pokemonList = [];
+                        effectiveForceRefresh = true;
+                        detectedCacheCorruption = true;
                     } else {
-                        console.warn("Cached data is incomplete (" + pokemonList.length + " pokemon). Auto-continuing background sync from PokeAPI...");
+                        pokemonList = integrity.cleanItems;
+                        rebuildDerivedPokemonMeta();
+                        saveJsonStorage(POKETONE_CACHE_KEY, pokemonList);
+
+                        refreshSyncUi(true);
+
+                        // キャッシュ完全性チェック（1000件以上かつ全世代揃っており、同期済みなら即表示＋裏で新データ差分チェック）
+                        const hasSyncedLatest = localStorage.getItem(POKETONE_SYNC_FLAG_KEY) === 'true';
+                        if (integrity.isComplete && hasSyncedLatest) {
+                            const banner = document.getElementById('loading-banner');
+                            if (banner) banner.classList.add('hidden');
+                            updateLoadedCount();
+                            console.log("Loaded " + pokemonList.length + " pokemon from cache successfully (Complete data).");
+                            // 新ポケモンや新世代が PokeAPI に追加されていないかバックグラウンドで確認
+                            checkAndSyncPokeApiUpdatesInBackground();
+                            return;
+                        } else if (integrity.isComplete) {
+                            isBackgroundDiffSync = true;
+                            console.log("Loaded cached data (" + pokemonList.length + "). Checking PokeAPI in background for updates...");
+                        } else {
+                            console.warn("Cached data is incomplete (" + pokemonList.length + " pokemon). Auto-continuing background sync from PokeAPI...");
+                        }
                     }
+                } else {
+                    console.warn("Cached pokemon list structure is invalid. Resetting cache.");
+                    clearAllPokemonDataCache();
+                    effectiveForceRefresh = true;
+                    detectedCacheCorruption = true;
                 }
             } catch (e) {
-                console.warn("Cache parse error, falling back...", e);
+                console.warn("Cache parse error, clearing corrupted cache and re-fetching...", e);
+                clearAllPokemonDataCache();
+                speciesGenMap = {};
+                pokemonList = [];
+                effectiveForceRefresh = true;
+                detectedCacheCorruption = true;
             }
         }
     } else {
         console.log("Force refresh requested. Clearing cache and fetching fresh data from PokeAPI...");
-        try {
-            [
-                POKETONE_CACHE_KEY, POKETONE_SYNC_FLAG_KEY, API_META_KEY, DYNAMIC_GEN_META_KEY,
-                'poketone_cache_complete', 'poketone_mega_sync_v12', ...LEGACY_POKETONE_CACHE_KEYS
-            ].forEach(k => localStorage.removeItem(k));
-        } catch (e) { }
+        clearAllPokemonDataCache();
         speciesGenMap = {};
         pokemonList = [];
         if (typeof resetDynamicGenerationConfig === 'function') {
@@ -1260,12 +1349,16 @@ async function fetchOptimizedPokemonData(forceRefresh = false) {
         const loadingText = document.getElementById('loading-text');
         if (!isBackgroundDiffSync) {
             if (loadingBanner) loadingBanner.classList.remove('hidden');
-            if (loadingText) loadingText.textContent = "PokeAPIから全ポケモンデータを取得・同期中...（そのままプレイ可能です）";
+            if (loadingText) {
+                loadingText.textContent = detectedCacheCorruption
+                    ? "キャッシュデータの破損を検知したため、最新データを自動再取得中..."
+                    : "PokeAPIから全ポケモンデータを取得・同期中...（そのままプレイ可能です）";
+            }
         }
 
         await syncPokemonDeltaFromApi({
             isBackground: isBackgroundDiffSync,
-            forceRefresh,
+            forceRefresh: effectiveForceRefresh,
             showSyncBannerWhenNeeded: true
         });
     } catch (error) {
@@ -3720,13 +3813,14 @@ function startConfiguredQuiz() {
     }
 
     const candidates = getFilteredCandidates(quizSelectedDifficulty, quizSelectedGens);
-    if (!candidates || candidates.length === 0 || pokemonList.length < 50) {
-        if (isChampionsMode && pokemonList.length >= 50) {
+    const hasCorruptedCandidate = Array.isArray(candidates) && candidates.some(p => !isValidPokemonRecord(p));
+    if (!candidates || candidates.length === 0 || pokemonList.length < 50 || hasCorruptedCandidate) {
+        if (isChampionsMode && pokemonList.length >= 50 && !hasCorruptedCandidate) {
             loadAllChampionsRegulationsForQuiz(true);
             alert('内定ポケモンデータを取得しています。数秒後にもう一度お試しください。');
             return;
         }
-        console.warn('出題候補が0件またはデータ不足のため、自動リカバリー（PokeAPI再同期）を実行します。');
+        console.warn('出題候補の欠損またはデータ破損を検知したため、自動リカバリー（PokeAPI再同期）を実行します。');
         triggerAutoDataRecovery();
         return;
     }
@@ -5570,15 +5664,50 @@ function getChampionsBattleCacheKey(format, showdownId, season) {
     return `${CHAMPIONS_CACHE_PREFIX}battle_${format}_${showdownId}_${season || 'Current'}`;
 }
 
+function isValidChampionsCacheRecord(record, expectedType) {
+    if (!record || typeof record !== 'object' || !record.data || typeof record.data !== 'object') {
+        return false;
+    }
+    if (!Number.isFinite(record.fetchedAt) || record.fetchedAt <= 0) {
+        return false;
+    }
+    if (expectedType === 'rankings') {
+        const list = record.data.rankings;
+        if (!Array.isArray(list) || list.length === 0) return false;
+        const first = list[0];
+        return Boolean(first && typeof first === 'object' && typeof first.showdownId === 'string' && Number.isFinite(first.position));
+    }
+    if (expectedType === 'battle') {
+        const rows = record.data.rows;
+        if (!Array.isArray(rows) || rows.length === 0) return false;
+        const first = rows[0];
+        return Boolean(first && typeof first === 'object' && typeof first.category === 'string');
+    }
+    return true;
+}
+
 function readChampionsCache(memMap, storageKey) {
+    const expectedType = (memMap === championsRankingsCache)
+        ? 'rankings'
+        : (memMap === championsBattleCache ? 'battle' : null);
+
     let record = memMap.get(storageKey);
     if (!record) {
-        const stored = loadJsonStorage(storageKey, null);
-        if (stored && stored.data) {
+        const stored = loadJsonStorage(
+            storageKey,
+            null,
+            val => isValidChampionsCacheRecord(val, expectedType)
+        );
+        if (stored) {
             record = stored;
             memMap.set(storageKey, record);
         }
+    } else if (!isValidChampionsCacheRecord(record, expectedType)) {
+        memMap.delete(storageKey);
+        try { localStorage.removeItem(storageKey); } catch (e) { }
+        return null;
     }
+
     if (!record || !record.data) return null;
     const isExpired = !record.fetchedAt || (Date.now() - record.fetchedAt) > CHAMPIONS_CACHE_TTL_MS;
     return { ...record, isExpired };
@@ -5979,8 +6108,17 @@ const _championsI18nFailedSet = new Set();
 
 function getChampionsDynamicI18nStore() {
     if (_championsDynamicI18n) return _championsDynamicI18n;
-    const loaded = loadJsonStorage(CHAMPIONS_DYNAMIC_I18N_KEY, null);
-    _championsDynamicI18n = (loaded && typeof loaded === 'object')
+    const isValidDictMap = (obj) => obj && typeof obj === 'object' && !Array.isArray(obj)
+        && Object.values(obj).every(v => typeof v === 'string');
+    const loaded = loadJsonStorage(
+        CHAMPIONS_DYNAMIC_I18N_KEY,
+        null,
+        val => val && typeof val === 'object' && !Array.isArray(val)
+            && (!val.move || isValidDictMap(val.move))
+            && (!val.held_item || isValidDictMap(val.held_item))
+            && (!val.ability || isValidDictMap(val.ability))
+    );
+    _championsDynamicI18n = loaded
         ? {
             move: loaded.move || {},
             held_item: loaded.held_item || {},
