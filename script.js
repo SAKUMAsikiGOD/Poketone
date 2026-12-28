@@ -4365,6 +4365,17 @@ function normalizePokemonQuery(str) {
         .replace(/[（\(\)）]/g, '');     // 括弧を除去
 }
 
+function isUnifiedSameStatsSpecies(p) {
+    if (!p) return false;
+    const raw = String(p.rawName || '').toLowerCase();
+    return p.baseId === 741 || raw.startsWith('oricorio');
+}
+
+function getUnifiedSpeciesRepresentative(list, fallback) {
+    if (!Array.isArray(list) || list.length === 0) return fallback;
+    return list.find(item => item.id === item.baseId) || list[0] || fallback;
+}
+
 function resolveQuizSubmission(rawVal) {
     if (!rawVal) return { mode: 'not_found' };
     const cleanRaw = rawVal.trim();
@@ -4416,6 +4427,9 @@ function resolveQuizSubmission(rawVal) {
     // 1. 特定フォルム固有名に1件だけ完全一致した場合 (例: メガリザードンX, メガリザードンY, リザードンX, リザードンY等)
     if (exactSpecificMatches.length === 1) {
         const p = exactSpecificMatches[0];
+        if (isUnifiedSameStatsSpecies(p)) {
+            return { mode: 'exact', pokemon: p, norm };
+        }
         const { forms } = findFormsAndSameStats(p);
         if (p.formType === 'normal' && forms.length > 1) {
             return { mode: 'ambiguous_normal', pokemon: p, forms, norm };
@@ -4432,8 +4446,16 @@ function resolveQuizSubmission(rawVal) {
         return { mode: 'not_found' };
     }
 
+    if (candidates.length > 1 && candidates.every(isUnifiedSameStatsSpecies)) {
+        const rep = getUnifiedSpeciesRepresentative(candidates, candidates[0]);
+        return { mode: 'exact', pokemon: rep, norm };
+    }
+
     if (candidates.length === 1) {
         const single = candidates[0];
+        if (isUnifiedSameStatsSpecies(single)) {
+            return { mode: 'exact', pokemon: single, norm };
+        }
         const { forms } = findFormsAndSameStats(single);
         if (single.formType === 'normal' && forms.length > 1) {
             return { mode: 'ambiguous_normal', pokemon: single, forms, norm };
@@ -4532,6 +4554,11 @@ function handleQuizInputSuggestion() {
 
         const resolved = resolveQuizSubmission(rawVal);
         if (resolved.mode === 'not_found') {
+            closeQuizFormSelectionPanel();
+            return;
+        }
+
+        if (isUnifiedSameStatsSpecies(resolved.pokemon)) {
             closeQuizFormSelectionPanel();
             return;
         }
@@ -4661,9 +4688,10 @@ function processQuizAnswer(found) {
         return;
     }
 
-    // 1. 完全一致（同ポケモン・フォルム）
+    // 1. 完全一致（同ポケモン・フォルム、またはオドリドリ等の同種族値統一種）
     const isExactMatch = (found.id === target.id) ||
-        (found.baseId === target.baseId && found.name === target.name);
+        (found.baseId === target.baseId && found.name === target.name) ||
+        (isUnifiedSameStatsSpecies(found) && isUnifiedSameStatsSpecies(target));
 
     // 2. 種族値完全一致判定（6ステータスが全て同値）
     // リザードンとバクフーン、コラッタとアローラコラッタ、ロコンとアローラロコンなど、
