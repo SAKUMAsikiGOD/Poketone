@@ -595,6 +595,9 @@ document.addEventListener('DOMContentLoaded', () => {
     updateFormCounts();
 
     switchAppMode('quiz'); // クイズモードを初期表示（メイン機能）
+    if (typeof initQuizTotalDiffSetting === 'function') {
+        initQuizTotalDiffSetting();
+    }
     renderQuizGenCards();
     updateQuizRangeSummary();
     renderTypeFilters();
@@ -1832,7 +1835,7 @@ function openDetailModal(p) {
                 <div class="flex flex-col gap-2.5 w-full">
                     <button onclick="playPokemonCrySafeCurrent()" class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer">
                         <i class="fa-solid fa-volume-high"></i>
-                        <span>ポケモンの鳴き声を聴く (安全再生)</span>
+                        <span>ポケモンの鳴き声を聴く</span>
                     </button>
                     <div class="grid grid-cols-2 gap-2">
                         <button onclick="playStatMelodyCurrent()" id="play-melody-btn" class="py-2.5 px-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer" title="このポケモンの種族値メロディを再生">
@@ -4589,17 +4592,84 @@ function handleQuizSubmit(e) {
     processQuizAnswer(resolved.pokemon);
 }
 
+const QUIZ_SHOW_TOTAL_DIFF_KEY = 'poketone_quiz_show_total_diff_v1';
+let quizShowTotalDiff = true;
+
+function initQuizTotalDiffSetting() {
+    try {
+        const stored = localStorage.getItem(QUIZ_SHOW_TOTAL_DIFF_KEY);
+        if (stored === 'false') {
+            quizShowTotalDiff = false;
+        } else if (stored === 'true') {
+            quizShowTotalDiff = true;
+        }
+    } catch (e) { }
+    syncQuizTotalDiffToggleUi();
+}
+
+function toggleQuizTotalDiff() {
+    if (quizIsPlaying) {
+        return;
+    }
+    quizShowTotalDiff = !quizShowTotalDiff;
+    try {
+        localStorage.setItem(QUIZ_SHOW_TOTAL_DIFF_KEY, quizShowTotalDiff ? 'true' : 'false');
+    } catch (e) { }
+    syncQuizTotalDiffToggleUi();
+    if (typeof renderQuizHistory === 'function') {
+        renderQuizHistory();
+    }
+}
+
+function syncQuizTotalDiffToggleUi() {
+    const isOn = Boolean(quizShowTotalDiff);
+    const setupBtn = document.getElementById('quiz-setting-total-diff-btn');
+    const setupIcon = document.getElementById('quiz-setting-total-diff-icon');
+    const setupLabel = document.getElementById('quiz-setting-total-diff-label');
+    if (setupBtn) {
+        setupBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        setupBtn.className = isOn
+            ? 'px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer flex-shrink-0 bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer flex-shrink-0 bg-slate-100 text-slate-600 border border-slate-300';
+    }
+    if (setupIcon) {
+        setupIcon.className = isOn ? 'fa-solid fa-toggle-on text-sm' : 'fa-solid fa-toggle-off text-sm';
+    }
+    if (setupLabel) {
+        setupLabel.textContent = isOn ? 'ON' : 'OFF';
+    }
+
+    const playBadge = document.getElementById('quiz-playing-total-diff-badge');
+    const playIcon = document.getElementById('quiz-playing-total-diff-icon');
+    const playLabel = document.getElementById('quiz-playing-total-diff-label');
+    if (playBadge) {
+        playBadge.className = isOn
+            ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 select-none'
+            : 'px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 bg-slate-100 text-slate-600 border border-slate-300 select-none';
+    }
+    if (playIcon) {
+        playIcon.className = isOn ? 'fa-solid fa-eye text-[10px]' : 'fa-solid fa-eye-slash text-[10px]';
+    }
+    if (playLabel) {
+        playLabel.textContent = isOn ? '合計差分: ON' : '合計差分: OFF';
+    }
+}
+
 function buildQuizHistoryCardHtml(p, attemptNumber, targetTotal) {
     const displayId = (p.baseId || p.id).toString().padStart(4, '0');
     const badge = getFormBadgeHtml(p);
-    const diffTotal = p.total - targetTotal;
     let diffBadge = '';
-    if (diffTotal > 0) {
-        diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">合計 ${p.total} (正解より +${diffTotal})</span>`;
-    } else if (diffTotal < 0) {
-        diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">合計 ${p.total} (正解より ${diffTotal})</span>`;
+    if (!quizShowTotalDiff) {
+        diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">合計 ${p.total}</span>`;
     } else {
-        diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">合計 ${p.total} (正解と同値!)</span>`;
+        const diffTotal = p.total - targetTotal;
+        if (diffTotal > 0) {
+            diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">合計 ${p.total} (正解より +${diffTotal})</span>`;
+        } else if (diffTotal < 0) {
+            diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">合計 ${p.total} (正解より ${diffTotal})</span>`;
+        } else {
+            diffBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">合計 ${p.total} (正解と同値!)</span>`;
+        }
     }
 
     return `
