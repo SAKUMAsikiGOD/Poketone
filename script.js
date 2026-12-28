@@ -2732,6 +2732,157 @@ function stopQuizWave() {
     for (let i = 0; i < bars.length; i++) bars[i].classList.remove('playing');
 }
 
+const QUIZ_DEFAULT_CRY_HINT_WRONG = 5;
+const QUIZ_CHAMPIONS_ITEM_HINT_WRONG = 5;
+const QUIZ_CHAMPIONS_CRY_HINT_WRONG = 9;
+let _quizChampionsItemHintToken = 0;
+let _quizChampionsItemHintState = { targetId: null, loaded: false, text: '' };
+
+function isChampionsQuizActive() {
+    return quizSelectedDifficulty === 'champions'
+        || (typeof quizCurrentMode === 'string' && quizCurrentMode.startsWith('champions-'));
+}
+
+function getQuizCryHintRequiredWrong() {
+    return isChampionsQuizActive() ? QUIZ_CHAMPIONS_CRY_HINT_WRONG : QUIZ_DEFAULT_CRY_HINT_WRONG;
+}
+
+function resetQuizItemHint() {
+    _quizChampionsItemHintToken++;
+    _quizChampionsItemHintState = { targetId: null, loaded: false, text: '' };
+    const hintBox = document.getElementById('quiz-champions-item-hint-box');
+    const hintText = document.getElementById('quiz-champions-item-hint-text');
+    if (hintBox) hintBox.classList.add('hidden');
+    if (hintText) hintText.textContent = '';
+}
+
+function getChampionsShowdownIdForTarget(target) {
+    if (!target) return '';
+    const basePokemon = (target.baseId && target.baseId !== target.id)
+        ? (pokemonList.find(p => p.id === target.baseId) || target)
+        : target;
+    const raw = (basePokemon.rawName || target.rawName || '').toLowerCase();
+    // Showdown ID はハイフン等を除去した小文字表記
+    const directAlias = {
+        'aegislash-shield': 'aegislash',
+        'basculegion-male': 'basculegion',
+        'basculegion-female': 'basculegionf',
+        'darmanitan-standard': 'darmanitan',
+        'darmanitan-galar-standard': 'darmanitangalar',
+        'deoxys-normal': 'deoxys',
+        'dudunsparce-two-segment': 'dudunsparce',
+        'eiscue-ice': 'eiscue',
+        'enamorus-incarnate': 'enamorus',
+        'giratina-altered': 'giratina',
+        'gourgeist-average': 'gourgeist',
+        'indeedee-male': 'indeedee',
+        'indeedee-female': 'indeedeef',
+        'keldeo-ordinary': 'keldeo',
+        'landorus-incarnate': 'landorus',
+        'lycanroc-midday': 'lycanroc',
+        'maushold-family-of-four': 'mausholdfour',
+        'meloetta-aria': 'meloetta',
+        'meowstic-male': 'meowstic',
+        'mimikyu-disguised': 'mimikyu',
+        'minior-red-meteor': 'minior',
+        'morpeko-full-belly': 'morpeko',
+        'oinkologne-male': 'oinkologne',
+        'oinkologne-female': 'oinkolognef',
+        'oricorio-baile': 'oricorio',
+        'palafin-zero': 'palafin',
+        'pumpkaboo-average': 'pumpkaboo',
+        'pyroar-male': 'pyroar',
+        'shaymin-land': 'shaymin',
+        'squawkabilly-green-plumage': 'squawkabilly',
+        'tatsugiri-curly': 'tatsugiri',
+        'tauros-paldea-aqua-breed': 'taurospaldeaaqua',
+        'tauros-paldea-blaze-breed': 'taurospaldeablaze',
+        'tauros-paldea-combat-breed': 'taurospaldeacombat',
+        'thundurus-incarnate': 'thundurus',
+        'tornadus-incarnate': 'tornadus',
+        'toxtricity-amped': 'toxtricity',
+        'urshifu-single-strike': 'urshifu',
+        'urshifu-rapid-strike': 'urshifurapidstrike',
+        'wishiwashi-solo': 'wishiwashi',
+        'zygarde-50': 'zygarde'
+    };
+    if (directAlias[raw]) return directAlias[raw];
+    return raw.replace(/[^a-z0-9]/g, '');
+}
+
+function isMegaStoneItemName(rawName, jaName) {
+    return (jaName && jaName.includes('ナイト'))
+        || /ite(?: [xyz])?$/i.test(String(rawName || '').trim());
+}
+
+async function fetchChampionsTopItemHintText(target) {
+    const showdownId = getChampionsShowdownIdForTarget(target);
+    if (!showdownId) return '持ち物データが見つかりませんでした';
+
+    let battleData = null;
+    for (const fmt of ['Doubles', 'Singles']) {
+        try {
+            const data = await fetchChampionsBattleData(fmt, showdownId, 'Current');
+            if (data && Array.isArray(data.rows) && data.rows.some(r => r.category === 'held_item')) {
+                battleData = data;
+                break;
+            }
+        } catch (e) { }
+    }
+
+    const items = (battleData?.rows || [])
+        .filter(r => r.category === 'held_item' && r.name)
+        .sort((a, b) => (Number(a.rank) || 999) - (Number(b.rank) || 999));
+
+    if (items.length === 0) {
+        return '今シーズンの持ち物データがありません';
+    }
+
+    const top = items[0];
+    const topJa = translateChampionsTerm('held_item', top.name);
+    const pctStr = top.percentage ? ` (${top.percentage})` : '';
+
+    // メガストーンが1位の場合、ポケモン名の直接ネタバレを防ぐため伏せて表示
+    if (isMegaStoneItemName(top.name, topJa)) {
+        const alt = items.find(it => !isMegaStoneItemName(it.name, translateChampionsTerm('held_item', it.name)));
+        if (alt) {
+            const altJa = translateChampionsTerm('held_item', alt.name);
+            const altPct = alt.percentage ? ` (${alt.percentage})` : '';
+            return `今シーズン使用率1位の持ち物：メガストーン${pctStr} ／ 一般持ち物上位：${altJa}${altPct}`;
+        }
+        return `今シーズン使用率1位の持ち物：メガストーン${pctStr}`;
+    }
+
+    return `今シーズン使用率1位の持ち物：${topJa}${pctStr}`;
+}
+
+async function revealChampionsItemHintIfNeeded() {
+    const hintBox = document.getElementById('quiz-champions-item-hint-box');
+    const hintText = document.getElementById('quiz-champions-item-hint-text');
+    if (!isChampionsQuizActive() || quizGuessedList.length < QUIZ_CHAMPIONS_ITEM_HINT_WRONG) {
+        if (hintBox) hintBox.classList.add('hidden');
+        return;
+    }
+
+    const target = _secretQuizTarget || _revealedQuizTarget;
+    if (!target) return;
+
+    if (hintBox) hintBox.classList.remove('hidden');
+
+    if (_quizChampionsItemHintState.targetId === target.id && _quizChampionsItemHintState.loaded) {
+        if (hintText) hintText.textContent = _quizChampionsItemHintState.text;
+        return;
+    }
+
+    const token = ++_quizChampionsItemHintToken;
+    if (hintText) hintText.textContent = '今シーズン使用率1位の持ち物を読み込み中...';
+    const text = await fetchChampionsTopItemHintText(target);
+    if (token !== _quizChampionsItemHintToken) return;
+
+    _quizChampionsItemHintState = { targetId: target.id, loaded: true, text };
+    if (hintText) hintText.textContent = text;
+}
+
 function updateQuizCryHintState() {
     const cryBtn = document.getElementById('quiz-cry-hint-btn');
     const statusBox = document.getElementById('quiz-cry-hint-status');
@@ -2739,19 +2890,37 @@ function updateQuizCryHintState() {
     const statusIcon = document.getElementById('quiz-cry-hint-icon');
 
     const wrongCount = quizGuessedList.length;
-    const requiredWrong = 5;
+    const isChampions = isChampionsQuizActive();
+    const requiredCryWrong = getQuizCryHintRequiredWrong();
 
-    if (wrongCount >= requiredWrong) {
-        // 5問以上間違えた場合: 鳴き声ヒント解放！
+    if (wrongCount >= requiredCryWrong) {
+        // 鳴き声ヒント解放！
         if (cryBtn) cryBtn.classList.remove('hidden');
         if (statusBox) {
             statusBox.className = 'flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 animate-pulse';
         }
         if (statusIcon) statusIcon.className = 'fa-solid fa-volume-high text-amber-500';
         if (statusText) statusText.textContent = '🔊 鳴き声ヒント解放中！';
+    } else if (isChampions && wrongCount >= QUIZ_CHAMPIONS_ITEM_HINT_WRONG) {
+        const cryRem = requiredCryWrong - wrongCount;
+        if (cryBtn) cryBtn.classList.add('hidden');
+        if (statusBox) {
+            statusBox.className = 'flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200';
+        }
+        if (statusIcon) statusIcon.className = 'fa-solid fa-suitcase text-indigo-500';
+        if (statusText) statusText.textContent = `持ち物ヒント解放中！ ／ 鳴き声: あと${cryRem}回`;
+    } else if (isChampions) {
+        const itemRem = QUIZ_CHAMPIONS_ITEM_HINT_WRONG - wrongCount;
+        const cryRem = requiredCryWrong - wrongCount;
+        if (cryBtn) cryBtn.classList.add('hidden');
+        if (statusBox) {
+            statusBox.className = 'flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-slate-100 text-slate-600 border border-slate-200';
+        }
+        if (statusIcon) statusIcon.className = 'fa-solid fa-suitcase text-slate-400';
+        if (statusText) statusText.textContent = `持ち物ヒント: あと${itemRem}回 ／ 鳴き声: あと${cryRem}回`;
     } else {
-        // 5問未満の場合: 解放までカウントダウン
-        const remaining = requiredWrong - wrongCount;
+        // 通常モード: 5問ミスで鳴き声解放までカウントダウン
+        const remaining = requiredCryWrong - wrongCount;
         if (cryBtn) cryBtn.classList.add('hidden');
         if (statusBox) {
             statusBox.className = 'flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-slate-100 text-slate-600 border border-slate-200';
@@ -2759,13 +2928,16 @@ function updateQuizCryHintState() {
         if (statusIcon) statusIcon.className = 'fa-solid fa-volume-high text-slate-400';
         if (statusText) statusText.textContent = `鳴き声ヒント: 5問ミスで解放 (あと${remaining}回)`;
     }
+
+    revealChampionsItemHintIfNeeded();
 }
 
 function playQuizTargetCryHint() {
     const target = _secretQuizTarget || _revealedQuizTarget;
     if (!target) return;
-    if (quizGuessedList.length < 5 && quizIsPlaying) {
-        showSecurityToast('鳴き声ヒントは5問間違えると解放されます。');
+    const requiredWrong = getQuizCryHintRequiredWrong();
+    if (quizGuessedList.length < requiredWrong && quizIsPlaying) {
+        showSecurityToast(`鳴き声ヒントは${requiredWrong}問間違えると解放されます。`);
         return;
     }
 
@@ -2776,6 +2948,7 @@ function playQuizTargetCryHint() {
 function backToQuizModeSelect() {
     quizIsPlaying = false;
     _secretQuizTarget = null;
+    resetQuizItemHint();
 
     document.getElementById('quiz-mode-select-screen').classList.remove('hidden');
     document.getElementById('quiz-playing-screen').classList.add('hidden');
@@ -3839,6 +4012,7 @@ function startConfiguredQuiz() {
 
     quizRemainingAttempts = QUIZ_MAX_ATTEMPTS;
     quizGuessedList = [];
+    resetQuizItemHint();
 
     const badgeEl = document.getElementById('quiz-badge-mode');
     if (badgeEl) {
@@ -4536,7 +4710,13 @@ function processQuizAnswer(found) {
         prependQuizHistoryItem(found);
         updateQuizCryHintState();
         triggerQuizWave(2.4);
-        if (quizGuessedList.length === 5) {
+        if (isChampionsQuizActive()) {
+            if (quizGuessedList.length === QUIZ_CHAMPIONS_ITEM_HINT_WRONG) {
+                showSecurityToast('🎒 5問ミスにより「今シーズン使用率1位の持ち物ヒント」が解放されました！');
+            } else if (quizGuessedList.length === QUIZ_CHAMPIONS_CRY_HINT_WRONG) {
+                showSecurityToast('🔊 9問ミスにより「正解の鳴き声ヒント」が解放されました！');
+            }
+        } else if (quizGuessedList.length === QUIZ_DEFAULT_CRY_HINT_WRONG) {
             showSecurityToast('💡 5問ミスにより「正解の鳴き声ヒント」が解放されました！');
         }
     };
