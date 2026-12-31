@@ -32,10 +32,10 @@
         integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
         crossorigin="anonymous" referrerpolicy="no-referrer">
     <!-- カスタムCSS -->
-    <link rel="stylesheet" href="style.css?v=20261229b">
+    <link rel="stylesheet" href="style.css?v=20270101a">
     <!-- Pokémon Champions 日本語化辞書 & アプリケーションロジックJS -->
-    <script src="champions-i18n.js?v=20261229b" defer></script>
-    <script src="script.js?v=20261229b" defer></script>
+    <script src="champions-i18n.js?v=20270101a" defer></script>
+    <script src="script.js?v=20270101a" defer></script>
 </head>
 
 <body class="min-h-screen text-slate-800 flex flex-col">
@@ -75,6 +75,15 @@
                         <span class="hidden sm:inline">Champions使用率</span>
                     </button>
                 </div>
+
+                <!-- 姉妹サイト Pokédamage 遷移ボタン -->
+                <a id="nav-btn-pokedamage" href="https://sakumasikigod.github.io/Pokedamage/"
+                    title="姉妹サイト：Pokédamage（ダメージ計算クイズ）を開く"
+                    class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-amber-500/20 to-rose-500/20 hover:from-amber-500/35 hover:to-rose-500/35 text-amber-200 hover:text-white border border-amber-400/40 transition-all flex items-center gap-1.5 whitespace-nowrap shadow-xs">
+                    <i class="fa-solid fa-bolt text-amber-400"></i>
+                    <span>Pokédamage</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px] opacity-75"></i>
+                </a>
 
                 <div class="flex items-center gap-1.5">
                     <div class="text-xs bg-slate-800 text-slate-300 px-3 py-2 rounded-xl border border-slate-700 flex items-center gap-2"
@@ -418,6 +427,27 @@
                         <span>ダブルス使用率</span>
                     </button>
                 </div>
+            </div>
+
+            <!-- 姉妹サイト Pokédamage リンクカード -->
+            <div
+                class="bg-gradient-to-r from-amber-50/90 via-white/90 to-rose-50/80 backdrop-blur-sm p-4 rounded-2xl border border-amber-200/80 shadow-xs flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3 text-left">
+                    <div
+                        class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-bolt text-sm"></i>
+                    </div>
+                    <div>
+                        <span class="text-xs font-black text-slate-800">姉妹サイト：Pokédamage（ダメージ計算クイズ）</span>
+                        <p class="text-[11px] text-slate-500">図鑑・Championsキャッシュを共有し、対戦のダメージ感覚をクイズで練習できます</p>
+                    </div>
+                </div>
+                <a id="quick-pokedamage-link" href="https://sakumasikigod.github.io/Pokedamage/"
+                    class="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap">
+                    <i class="fa-solid fa-bolt text-[11px]"></i>
+                    <span>Pokédamage を開く</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                </a>
             </div>
         </div>
 

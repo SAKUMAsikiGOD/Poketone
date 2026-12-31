@@ -606,6 +606,7 @@ document.addEventListener('DOMContentLoaded', () => {
         preloadAllSoundEffectsRaw();
     }
     fetchOptimizedPokemonData();
+    initSisterSiteCacheSync();
 
     const searchInput = document.getElementById('search-input');
     const stickySearchInput = document.getElementById('sticky-search-input');
@@ -6803,4 +6804,52 @@ async function openChampionsPokemonDetail(showdownId, fallbackEntry = null, form
             `;
         }
     }
+}
+
+// ==========================================
+// 姉妹サイト (Pokédamage) との共有キャッシュ同期
+// ==========================================
+let _sisterSiteStorageListenerBound = false;
+
+function initSisterSiteCacheSync() {
+    if (_sisterSiteStorageListenerBound || typeof window === 'undefined' || !window.addEventListener) return;
+    _sisterSiteStorageListenerBound = true;
+
+    window.addEventListener('storage', (e) => {
+        if (!e || !e.key || !e.newValue) return;
+
+        // 1. ポケモン図鑑キャッシュ (Pokédamage側でのPokeAPI同期結果を即座に併用)
+        if (e.key === POKETONE_CACHE_KEY) {
+            try {
+                const rawList = JSON.parse(e.newValue);
+                const migrated = cleanAndMigrateCachedPokemon(Array.isArray(rawList) ? rawList : []);
+                const integrity = validatePokemonListIntegrity(migrated);
+                if (!integrity.corrupted && integrity.cleanItems.length >= pokemonList.length) {
+                    pokemonList = integrity.cleanItems;
+                    rebuildDerivedPokemonMeta();
+                    refreshSyncUi(currentAppMode === 'pokedex');
+                }
+            } catch (err) { }
+            return;
+        }
+
+        // 2. Champions ランキング / 詳細キャッシュの共有同期
+        if (e.key.startsWith(CHAMPIONS_CACHE_PREFIX)) {
+            try {
+                const parsed = JSON.parse(e.newValue);
+                if (e.key.includes('rankings_') && isValidChampionsCacheRecord(parsed, 'rankings')) {
+                    championsRankingsCache.set(e.key, parsed);
+                    if (currentAppMode === 'champions') renderChampionsGrid();
+                } else if (e.key.includes('battle_') && isValidChampionsCacheRecord(parsed, 'battle')) {
+                    championsBattleCache.set(e.key, parsed);
+                }
+            } catch (err) { }
+            return;
+        }
+
+        // 3. Champions 動的日本語辞書キャッシュの同期
+        if (e.key === CHAMPIONS_DYNAMIC_I18N_KEY) {
+            _championsDynamicI18n = null;
+        }
+    });
 }
